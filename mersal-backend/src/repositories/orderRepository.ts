@@ -259,7 +259,7 @@ export const orderRepository = {
   },
 
   async confirmDelivery(orderId: string, userId: string, code: string): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { userId } });
       const order = await tx.order.findUnique({ where: { id: orderId } });
 
@@ -285,7 +285,7 @@ export const orderRepository = {
           where: { id: orderId, deliveryCodeAttempts: { lt: MAX_CODE_ATTEMPTS } },
           data: { deliveryCodeAttempts: { increment: 1 } },
         });
-        throw new HttpError(400, 'رمز التسليم غير صحيح');
+        return null; // commit the attempt counter
       }
 
       const delivered = await tx.order.updateMany({
@@ -304,6 +304,8 @@ export const orderRepository = {
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(fresh);
     });
+    if (!result) throw new HttpError(400, 'رمز التسليم غير صحيح');
+    return result;
   },
 
   async rateOrder(

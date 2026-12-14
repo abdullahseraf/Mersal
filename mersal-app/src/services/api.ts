@@ -133,6 +133,11 @@ export interface ServerCourier {
   plateNumber?: string;
 }
 
+/** Courier view of an assigned order: the server never sends the delivery code. */
+export type CourierOrder = Omit<ServerOrder, 'deliveryCode'>;
+/** Unassigned order: no recipient identity until accepted. */
+export type AvailableOrder = Omit<CourierOrder, 'recipientName' | 'recipientPhone'>;
+
 export interface ServerAddress extends SavedAddress {
   userId?: string;
   isDefault: boolean;
@@ -218,6 +223,30 @@ export const mersalApi = {
     favorites: () => apiRequest<{ couriers: ServerCourier[] }>('/couriers/favorites'),
     toggleFavorite: (id: string) =>
       apiRequest<{ isFavorite: boolean }>(`/couriers/${id}/favorite`, { method: 'POST' }),
+  },
+  courier: {
+    status: () =>
+      apiRequest<{ registrationStatus: 'underReview' | 'approved' | 'rejected'; isOnline: boolean }>(
+        '/couriers/me/registration'
+      ),
+    setOnline: (isOnline: boolean) =>
+      apiRequest<{ isOnline: boolean }>('/couriers/me/online', {
+        method: 'PATCH',
+        body: JSON.stringify({ isOnline }),
+      }),
+    availableOrders: () => apiRequest<{ orders: AvailableOrder[] }>('/orders/available'),
+    accept: (id: string) =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/accept`, { method: 'POST' }),
+    updateStatus: (id: string, status: 'picked_up' | 'in_transit' | 'failed') =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    confirmDelivery: (id: string, code: string) =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/confirm-delivery`, {
+        method: 'POST',
+        body: JSON.stringify({ code, cashCollected: true }),
+      }),
   },
   notifications: {
     list: () => apiRequest<{ notifications: unknown[] }>('/notifications'),

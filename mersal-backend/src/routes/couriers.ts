@@ -62,7 +62,7 @@ router.get('/me/registration', async (req: AuthenticatedRequest, res, next) => {
   try {
     const courier = await courierRepository.findByUserId(req.user!.id);
     if (!courier) throw new HttpError(404, 'لا يوجد طلب تسجيل');
-    res.json({ registrationStatus: courier.registrationStatus });
+    res.json({ registrationStatus: courier.registrationStatus, isOnline: courier.isOnline });
   } catch (err) {
     next(err);
   }

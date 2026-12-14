@@ -1,6 +1,6 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, View, TouchableOpacity, ImageBackground, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
@@ -11,6 +11,7 @@ import {
   Switch,
 } from '../../components';
 import { useApp } from '../../hooks';
+import { errorMessage, mersalApi } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { images } from '../../assets/images';
@@ -22,7 +23,31 @@ import { colors, radius, spacing } from '../../theme';
 export const CourierHomeScreen: React.FC = () => {
   const { user } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
-  const [isOnline, setIsOnline] = useState(true);
+  const [isOnline, setIsOnline] = useState(false);
+  const [onlineBusy, setOnlineBusy] = useState(true);
+  const [onlineError, setOnlineError] = useState<string>();
+  // Guards against a slow status load overwriting a newer toggle.
+  const onlineRequest = useRef(0);
+
+  const syncOnline = useCallback(async (request: () => Promise<{ isOnline: boolean }>) => {
+    const id = ++onlineRequest.current;
+    setOnlineBusy(true);
+    setOnlineError(undefined);
+    try {
+      const res = await request();
+      if (id === onlineRequest.current) setIsOnline(res.isOnline);
+    } catch (err) {
+      if (id === onlineRequest.current) setOnlineError(errorMessage(err));
+    } finally {
+      if (id === onlineRequest.current) setOnlineBusy(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      syncOnline(mersalApi.courier.status);
+    }, [syncOnline])
+  );
   const pulseScale = useRef(new Animated.Value(0.92)).current;
   const pulseOpacity = useRef(new Animated.Value(0.75)).current;
 
@@ -85,9 +110,15 @@ export const CourierHomeScreen: React.FC = () => {
           <View style={styles.onlineCard}>
             <Switch
               value={isOnline}
-              onValueChange={setIsOnline}
+              disabled={onlineBusy}
+              onValueChange={(value) => syncOnline(() => mersalApi.courier.setOnline(value))}
               label={isOnline ? 'متصل لاستقبال الطلبات' : 'غير متصل حالياً'}
             />
+            {onlineError ? (
+              <MersalText variant="caption" color={colors.text.secondary}>
+                {onlineError}
+              </MersalText>
+            ) : null}
           </View>
         </AnimatedEntrance>
 
