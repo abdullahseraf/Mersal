@@ -1,0 +1,42 @@
+import dotenv from 'dotenv';
+import path from 'path';
+
+dotenv.config();
+
+function required(name: string): string {
+  const value = process.env[name]?.trim();
+  if (!value) {
+    throw new Error(`Missing required environment variable ${name}. See .env.example.`);
+  }
+  return value;
+}
+
+const WEAK_SECRETS = new Set(['mersal-dev-secret-change-in-production', 'changeme', 'secret']);
+
+const jwtSecret = required('JWT_SECRET');
+if (jwtSecret.length < 32 || WEAK_SECRETS.has(jwtSecret)) {
+  throw new Error('JWT_SECRET must be a random string of at least 32 characters.');
+}
+
+const adminPasswordHash = required('ADMIN_PASSWORD_HASH');
+if (!adminPasswordHash.startsWith('scrypt$')) {
+  throw new Error('ADMIN_PASSWORD_HASH must be generated with `npm run hash-password`.');
+}
+
+export const env = {
+  port: Number(process.env.PORT ?? 4000),
+  nodeEnv: process.env.NODE_ENV ?? 'development',
+  isProduction: process.env.NODE_ENV === 'production',
+  jwtSecret,
+  adminEmail: required('ADMIN_EMAIL'),
+  adminPasswordHash,
+  // Comma-separated list of browser origins allowed by CORS (e.g. the admin panel).
+  // Empty = no cross-origin browser access. Mobile apps do not need CORS.
+  corsOrigins: (process.env.CORS_ORIGINS ?? '')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean),
+  // Number of reverse-proxy hops in front of the app (needed for correct client IPs / rate limits).
+  trustProxy: Number(process.env.TRUST_PROXY ?? 0),
+  dataDir: process.env.DATA_DIR ?? path.join(process.cwd(), 'data'),
+};
