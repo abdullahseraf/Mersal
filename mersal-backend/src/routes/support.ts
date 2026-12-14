@@ -1,8 +1,7 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { db } from '../db/store';
-import { newId } from '../lib/ids';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
+import { complaintRepository } from '../repositories/complaintRepository';
 
 const router = Router();
 router.use(requireAuth);
@@ -12,18 +11,18 @@ const complaintSchema = z.object({
   message: z.string().trim().min(5).max(2000),
 });
 
-router.post('/complaints', (req: AuthenticatedRequest, res) => {
-  const input = complaintSchema.parse(req.body);
-  const data = db.read();
-  const complaint = {
-    id: newId('cmp'),
-    userId: req.user!.id,
-    ...input,
-    createdAt: new Date().toISOString(),
-  };
-  data.complaints.unshift(complaint);
-  db.save();
-  res.status(201).json({ complaint });
+router.post('/complaints', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const input = complaintSchema.parse(req.body);
+    const complaint = await complaintRepository.create(
+      req.user!.id,
+      input.category,
+      input.message
+    );
+    res.status(201).json({ complaint });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;

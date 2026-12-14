@@ -1,0 +1,211 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  customer
+  courier
+}
+
+enum VehicleType {
+  motorcycle
+  car
+  bicycle
+}
+
+enum CourierRegistrationStatus {
+  underReview
+  approved
+  rejected
+}
+
+enum SubscriptionPlan {
+  weekly
+  monthly
+}
+
+enum SubscriptionState {
+  trial
+  active
+  expired
+}
+
+enum OrderStatus {
+  searching
+  accepted
+  picked_up
+  in_transit
+  delivered
+  cancelled
+  failed
+}
+
+enum PackageSize {
+  small
+  medium
+  large
+}
+
+enum OrderPayer {
+  sender
+  recipient
+}
+
+model User {
+  id        String   @id
+  name      String
+  phone     String   @unique
+  role      UserRole @default(customer)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  courierProfile CourierProfile?
+  addresses      Address[]
+  orders         Order[]
+  notifications  Notification[]
+  complaints     Complaint[]
+  favorites      Favorite[]
+
+  @@map("users")
+}
+
+model CourierProfile {
+  id                    String                    @id
+  userId                String                    @unique @map("user_id")
+  name                  String
+  rating                Decimal                   @default(5.00) @db.Decimal(3, 2)
+  ratingCount           Int                       @default(0) @map("rating_count")
+  completedDeliveries   Int                       @default(0) @map("completed_deliveries")
+  vehicleType           VehicleType               @map("vehicle_type")
+  vehicleModel          String                    @map("vehicle_model")
+  plateNumber           String                    @map("plate_number")
+  isOnline              Boolean                   @default(false) @map("is_online")
+  coverageRadiusKm      Float                     @default(5) @map("coverage_radius_km")
+  registrationStatus    CourierRegistrationStatus @default(underReview) @map("registration_status")
+  subscriptionPlan      SubscriptionPlan          @default(monthly) @map("subscription_plan")
+  subscriptionState     SubscriptionState         @default(trial) @map("subscription_state")
+  subscriptionExpiresAt DateTime                  @map("subscription_expires_at") @db.Timestamptz(3)
+
+  user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orders      Order[]
+  favoritedBy Favorite[]
+
+  @@index([registrationStatus, isOnline])
+  @@map("courier_profiles")
+}
+
+model Address {
+  id        String   @id
+  userId    String   @map("user_id")
+  label     String
+  area      String
+  details   String
+  latitude  Float
+  longitude Float
+  isDefault Boolean  @default(false) @map("is_default")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("addresses")
+}
+
+model Order {
+  id                   String      @id
+  customerId           String?     @map("customer_id")
+  courierId            String?     @map("courier_id")
+  status               OrderStatus @default(searching)
+  pickupAddress        String      @map("pickup_address")
+  dropoffAddress       String      @map("dropoff_address")
+  recipientName        String      @map("recipient_name")
+  recipientPhone       String      @map("recipient_phone")
+  itemType             String      @map("item_type")
+  itemSize             PackageSize @map("item_size")
+  notes                String?
+  fragile              Boolean     @default(false)
+  payer                OrderPayer  @default(sender)
+  baseFareSyp          Decimal     @map("base_fare_syp") @db.Decimal(14, 0)
+  fragileFeeSyp        Decimal     @map("fragile_fee_syp") @db.Decimal(14, 0)
+  totalPriceSyp        Decimal     @map("total_price_syp") @db.Decimal(14, 0)
+  deliveryCode         String      @map("delivery_code")
+  deliveryCodeAttempts Int         @default(0) @map("delivery_code_attempts")
+  etaMinutes           Int         @default(8) @map("eta_minutes")
+  rating               Int?
+  ratingReasons        String[]    @default([]) @map("rating_reasons")
+  cancelReason         String?     @map("cancel_reason")
+  issueReport          String?     @map("issue_report")
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime    @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  customer User?           @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  courier  CourierProfile? @relation(fields: [courierId], references: [id], onDelete: SetNull)
+
+  @@index([customerId, createdAt(sort: Desc)])
+  @@index([courierId, status])
+  @@index([status, courierId, createdAt(sort: Desc)])
+  @@map("orders")
+}
+
+enum NotificationType {
+  order
+  subscription
+  document
+}
+
+model Notification {
+  id        String           @id
+  userId    String           @map("user_id")
+  title     String
+  body      String
+  type      NotificationType @default(order)
+  unread    Boolean          @default(true)
+  createdAt DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model Complaint {
+  id        String   @id
+  userId    String   @map("user_id")
+  category  String
+  message   String
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@map("complaints")
+}
+
+model OtpCode {
+  phone       String   @id
+  codeHash    String   @map("code_hash")
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+  attempts    Int      @default(0)
+  lastSentAt  DateTime @map("last_sent_at") @db.Timestamptz(3)
+  windowStart DateTime @map("window_start") @db.Timestamptz(3)
+  sendCount   Int      @default(1) @map("send_count")
+
+  @@index([expiresAt])
+  @@map("otp_codes")
+}
+
+model Favorite {
+  userId    String   @map("user_id")
+  courierId String   @map("courier_id")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user    User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courier CourierProfile @relation(fields: [courierId], references: [id], onDelete: Cascade)
+
+  @@id([userId, courierId])
+  @@index([courierId])
+  @@map("favorites")
+}

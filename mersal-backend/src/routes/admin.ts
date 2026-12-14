@@ -2,11 +2,13 @@ import { Router, Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
 import { z } from 'zod';
 import { env } from '../config/env';
-import { db } from '../db/store';
 import { verifyPassword } from '../lib/password';
 import { ADMIN_AUDIENCE } from '../middleware/auth';
 import { HttpError } from '../middleware/error';
-import { canTransition, isTerminal } from '../services/orderStateMachine';
+import { complaintRepository } from '../repositories/complaintRepository';
+import { courierRepository } from '../repositories/courierRepository';
+import { orderRepository } from '../repositories/orderRepository';
+import { userRepository } from '../repositories/userRepository';
 
 const router = Router();
 
@@ -64,64 +66,59 @@ router.post('/login', (req, res, next) => {
 
 router.use(requireAdmin);
 
-router.get('/stats', (_req, res) => {
-  const data = db.read();
-  const activeStatuses = ['searching', 'accepted', 'picked_up', 'in_transit'];
-  const activeOrders = data.orders.filter((o) => activeStatuses.includes(o.status)).length;
-  const deliveredOrders = data.orders.filter((o) => o.status === 'delivered');
-  const totalRevenueSyp = deliveredOrders.reduce((sum, o) => sum + o.totalPriceSyp, 0);
-  const onlineCouriers = data.couriers.filter((c) => c.isOnline).length;
-  const pendingCouriers = data.couriers.filter((c) => c.registrationStatus === 'underReview').length;
+router.get('/stats', async (_req, res, next) => {
+  try {
+    const [totalUsers, courierStats, orderStats, complaintsCount] = await Promise.all([
+      userRepository.countAll(),
+      courierRepository.countStats(),
+      orderRepository.getAdminStats(),
+      complaintRepository.countAll(),
+    ]);
 
-  res.json({
-    totalUsers: data.users.length,
-    totalCouriers: data.couriers.length,
-    onlineCouriers,
-    pendingCouriers,
-    totalOrders: data.orders.length,
-    activeOrders,
-    deliveredCount: deliveredOrders.length,
-    totalRevenueSyp,
-    complaintsCount: data.complaints.length,
-  });
+    res.json({
+      totalUsers,
+      ...courierStats,
+      ...orderStats,
+      complaintsCount,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.get('/orders', (_req, res) => {
-  const data = db.read();
-  res.json({ orders: data.orders });
+router.get('/orders', async (_req, res, next) => {
+  try {
+    const orders = await orderRepository.listAll();
+    res.json({ orders });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.patch('/orders/:id/status', (req, res, next) => {
+router.patch('/orders/:id/status', async (req, res, next) => {
   try {
     // "delivered" is excluded: it is only reachable through the delivery-code check.
     const { status } = z
       .object({ status: z.enum(['accepted', 'picked_up', 'in_transit', 'cancelled', 'failed']) })
       .parse(req.body);
 
-    const data = db.read();
-    const order = data.orders.find((o) => o.id === req.params.id);
-    if (!order) throw new HttpError(404, 'الطلب غير موجود');
-
-    // Admin may cancel/fail any open order; otherwise the normal state machine applies.
-    const adminOverride = (status === 'cancelled' || status === 'failed') && !isTerminal(order.status);
-    if (!adminOverride && !canTransition(order.status, status)) {
-      throw new HttpError(409, `لا يمكن الانتقال من ${order.status} إلى ${status}`);
-    }
-
-    order.status = status;
-    order.updatedAt = new Date().toISOString();
-    db.save();
+    const order = await orderRepository.adminUpdateStatus(String(req.params.id), status);
     res.json({ order });
   } catch (err) {
     next(err);
   }
 });
 
-router.get('/couriers', (_req, res) => {
-  res.json({ couriers: db.read().couriers });
+router.get('/couriers', async (_req, res, next) => {
+  try {
+    const couriers = await courierRepository.listAll();
+    res.json({ couriers });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.patch('/couriers/:id', (req, res, next) => {
+router.patch('/couriers/:id', async (req, res, next) => {
   try {
     const patch = z
       .object({
@@ -134,37 +131,29 @@ router.patch('/couriers/:id', (req, res, next) => {
       .strict()
       .parse(req.body);
 
-    const data = db.read();
-    const courier = data.couriers.find((c) => c.id === req.params.id);
-    if (!courier) throw new HttpError(404, 'المندوب غير موجود');
-
-    const { extendDays, ...fields } = patch;
-    Object.assign(courier, fields);
-    if (extendDays) {
-      const base = Math.max(Date.now(), new Date(courier.subscriptionExpiresAt).getTime());
-      courier.subscriptionExpiresAt = new Date(base + extendDays * 86400 * 1000).toISOString();
-      courier.subscriptionState = 'active';
-    }
-    // The user role follows the admin decision; users can never promote themselves.
-    if (patch.registrationStatus) {
-      const user = data.users.find((u) => u.id === courier.userId);
-      if (user) user.role = patch.registrationStatus === 'approved' ? 'courier' : 'customer';
-      if (patch.registrationStatus !== 'approved') courier.isOnline = false;
-    }
-    if (patch.isOnline && courier.registrationStatus !== 'approved') courier.isOnline = false;
-    db.save();
+    const courier = await courierRepository.adminUpdateCourier(String(req.params.id), patch);
     res.json({ courier });
   } catch (err) {
     next(err);
   }
 });
 
-router.get('/users', (_req, res) => {
-  res.json({ users: db.read().users });
+router.get('/users', async (_req, res, next) => {
+  try {
+    const users = await userRepository.listAll();
+    res.json({ users });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.get('/complaints', (_req, res) => {
-  res.json({ complaints: db.read().complaints });
+router.get('/complaints', async (_req, res, next) => {
+  try {
+    const complaints = await complaintRepository.listAll();
+    res.json({ complaints });
+  } catch (err) {
+    next(err);
+  }
 });
 
 export default router;

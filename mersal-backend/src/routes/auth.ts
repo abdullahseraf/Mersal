@@ -2,11 +2,11 @@ import { Router } from 'express';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
-import { db } from '../db/store';
-import { newId } from '../lib/ids';
 import { normalizePhone } from '../lib/phone';
 import { signToken } from '../middleware/auth';
 import { HttpError } from '../middleware/error';
+import { otpRepository } from '../repositories/otpRepository';
+import { userRepository } from '../repositories/userRepository';
 import { sendSms } from '../services/sms';
 
 const router = Router();
@@ -38,10 +38,9 @@ const sendSchema = z.object({ phone: phoneField });
 router.post('/send-otp', async (req, res, next) => {
   try {
     const { phone } = sendSchema.parse(req.body);
-    const data = db.read();
     const now = Date.now();
 
-    const prev = data.otps.find((o) => o.phone === phone);
+    const prev = await otpRepository.findByPhone(phone);
     let windowStart = now;
     let sendCount = 0;
     if (prev) {
@@ -60,8 +59,7 @@ router.post('/send-otp', async (req, res, next) => {
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
     await sendSms(phone, `رمز التحقق الخاص بك في مرسال: ${code}`);
 
-    data.otps = data.otps.filter((o) => o.phone !== phone);
-    data.otps.push({
+    await otpRepository.upsert({
       phone,
       codeHash: hashOtp(phone, code).toString('hex'),
       expiresAt: now + OTP_TTL_MS,
@@ -70,7 +68,6 @@ router.post('/send-otp', async (req, res, next) => {
       windowStart,
       sendCount: sendCount + 1,
     });
-    db.save();
 
     // Identical response whether or not the number is registered (no account enumeration).
     res.json({ sent: true });
@@ -86,42 +83,31 @@ const verifySchema = z.object({
   name: z.string().trim().min(2).max(60).optional(),
 });
 
-router.post('/verify-otp', (req, res, next) => {
+router.post('/verify-otp', async (req, res, next) => {
   try {
     const { phone, code, name } = verifySchema.parse(req.body);
-    const data = db.read();
     const invalid = new HttpError(400, 'رمز التحقق غير صحيح أو منتهي الصلاحية');
 
-    const otp = data.otps.find((o) => o.phone === phone);
+    const otp = await otpRepository.findByPhone(phone);
     if (!otp || otp.expiresAt < Date.now()) throw invalid;
 
     if (otp.attempts >= MAX_VERIFY_ATTEMPTS) {
-      data.otps = data.otps.filter((o) => o !== otp);
-      db.save();
+      await otpRepository.deleteByPhone(phone);
       throw new HttpError(429, 'تجاوزت عدد المحاولات، اطلب رمزاً جديداً');
     }
 
     const expected = Buffer.from(otp.codeHash, 'hex');
-    if (!timingSafeEqual(expected, hashOtp(phone, code))) {
-      otp.attempts += 1;
-      db.save();
+    const actualHash = hashOtp(phone, code);
+    if (!timingSafeEqual(expected, actualHash)) {
+      await otpRepository.incrementAttempts(phone);
       throw invalid;
     }
 
-    data.otps = data.otps.filter((o) => o !== otp);
-    let user = data.users.find((u) => u.phone === phone);
-    if (!user) {
-      user = {
-        id: newId('u'),
-        name: name ?? 'مستخدم مرسال',
-        phone,
-        role: 'customer',
-        createdAt: new Date().toISOString(),
-      };
-      data.users.push(user);
-    }
-    db.save();
+    // Atomically consume the OTP so concurrent verify requests cannot reuse it.
+    const consumed = await otpRepository.consumeIfValid(phone, otp.codeHash, new Date());
+    if (!consumed) throw invalid;
 
+    const user = await userRepository.findOrCreateByPhone(phone, name);
     res.json({ token: signToken(user.id), user });
   } catch (err) {
     next(err);

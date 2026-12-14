@@ -39,4 +39,11 @@ export const env = {
   // Number of reverse-proxy hops in front of the app (needed for correct client IPs / rate limits).
   trustProxy: Number(process.env.TRUST_PROXY ?? 0),
   dataDir: process.env.DATA_DIR ?? path.join(process.cwd(), 'data'),
+  databaseUrl: (() => {
+    const url = required('DATABASE_URL');
+    if (!url.startsWith('postgresql://') && !url.startsWith('postgres://')) {
+      throw new Error('DATABASE_URL must be a valid PostgreSQL connection string (postgresql://...)');
+    }
+    return url;
+  })(),
 };

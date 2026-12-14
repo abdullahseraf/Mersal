@@ -1,17 +1,19 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { db } from '../db/store';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
-import { newId } from '../lib/ids';
-import { HttpError } from '../middleware/error';
+import { addressRepository } from '../repositories/addressRepository';
 
 const router = Router();
 
 router.use(requireAuth);
 
-router.get('/', (req: AuthenticatedRequest, res) => {
-  const list = db.read().addresses.filter((a) => a.userId === req.user!.id);
-  res.json({ addresses: list });
+router.get('/', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const list = await addressRepository.listByUser(req.user!.id);
+    res.json({ addresses: list });
+  } catch (err) {
+    next(err);
+  }
 });
 
 const createAddressSchema = z.object({
@@ -23,61 +25,33 @@ const createAddressSchema = z.object({
   isDefault: z.boolean().default(false),
 });
 
-router.post('/', (req: AuthenticatedRequest, res) => {
-  const input = createAddressSchema.parse(req.body);
-  const data = db.read();
-
-  if (data.addresses.filter((a) => a.userId === req.user!.id).length >= 20) {
-    throw new HttpError(409, 'وصلت للحد الأقصى من العناوين');
-  }
-
-  if (input.isDefault) {
-    data.addresses.forEach((a) => {
-      if (a.userId === req.user!.id) a.isDefault = false;
-    });
-  }
-
-  const address = {
-    id: newId('addr'),
-    userId: req.user!.id,
-    ...input,
-  };
-  data.addresses.unshift(address);
-  db.save();
-
-  res.status(201).json({ address });
-});
-
-router.patch('/:id', (req: AuthenticatedRequest, res, next) => {
+router.post('/', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const patch = createAddressSchema.partial().parse(req.body);
-    const data = db.read();
-    const addr = data.addresses.find((a) => a.id === req.params.id && a.userId === req.user!.id);
-    if (!addr) throw new HttpError(404, 'العنوان غير موجود');
-
-    if (patch.isDefault) {
-      data.addresses.forEach((a) => {
-        if (a.userId === req.user!.id) a.isDefault = false;
-      });
-    }
-
-    Object.assign(addr, patch);
-    db.save();
-    res.json({ address: addr });
+    const input = createAddressSchema.parse(req.body);
+    const address = await addressRepository.createForUser(req.user!.id, input);
+    res.status(201).json({ address });
   } catch (err) {
     next(err);
   }
 });
 
-router.delete('/:id', (req: AuthenticatedRequest, res, next) => {
+router.patch('/:id', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const data = db.read();
-    const before = data.addresses.length;
-    data.addresses = data.addresses.filter(
-      (a) => !(a.id === req.params.id && a.userId === req.user!.id)
+    const patch = createAddressSchema.partial().parse(req.body);
+    const address = await addressRepository.updateForUser(
+      String(req.params.id),
+      req.user!.id,
+      patch
     );
-    if (data.addresses.length === before) throw new HttpError(404, 'العنوان غير موجود');
-    db.save();
+    res.json({ address });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/:id', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    await addressRepository.deleteForUser(String(req.params.id), req.user!.id);
     res.json({ deleted: true });
   } catch (err) {
     next(err);

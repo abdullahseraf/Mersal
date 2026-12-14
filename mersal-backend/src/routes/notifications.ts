@@ -1,26 +1,26 @@
 import { Router } from 'express';
-import { db } from '../db/store';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
-import { HttpError } from '../middleware/error';
+import { notificationRepository } from '../repositories/notificationRepository';
 
 const router = Router();
 router.use(requireAuth);
 
-router.get('/', (req: AuthenticatedRequest, res) => {
-  const list = db.read().notifications.filter((n) => n.userId === req.user!.id);
-  res.json({ notifications: list });
+router.get('/', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const list = await notificationRepository.listByUser(req.user!.id);
+    res.json({ notifications: list });
+  } catch (err) {
+    next(err);
+  }
 });
 
-router.patch('/:id/read', (req: AuthenticatedRequest, res, next) => {
+router.patch('/:id/read', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const data = db.read();
-    const item = data.notifications.find(
-      (n) => n.id === req.params.id && n.userId === req.user!.id
+    const notification = await notificationRepository.markRead(
+      String(req.params.id),
+      req.user!.id
     );
-    if (!item) throw new HttpError(404, 'الإشعار غير موجود');
-    item.unread = false;
-    db.save();
-    res.json({ notification: item });
+    res.json({ notification });
   } catch (err) {
     next(err);
   }
