@@ -1,0 +1,97 @@
+name: MERSAL CI
+
+on:
+  push:
+    branches: [main, production-readiness]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend · PostgreSQL integration
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: mersal
+          POSTGRES_PASSWORD: mersal_ci_password
+          POSTGRES_DB: mersal_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U mersal -d mersal_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    defaults:
+      run:
+        working-directory: mersal-backend
+    env:
+      NODE_ENV: test
+      PORT: 4000
+      JWT_SECRET: ci-only-secret-that-is-long-enough-123456789
+      ADMIN_EMAIL: admin@example.test
+      ADMIN_PASSWORD_HASH: scrypt$ci-placeholder
+      DATABASE_URL: postgresql://mersal:mersal_ci_password@localhost:5432/mersal_test?schema=public
+      CORS_ORIGINS: http://localhost:5173
+      TRUST_PROXY: 0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mersal-backend/package-lock.json
+      - run: npm ci
+      - name: Validate Prisma schema and generate client
+        run: |
+          npx prisma validate
+          npm run prisma:generate
+      - name: Apply migrations to clean PostgreSQL
+        run: npm run prisma:migrate
+      - name: Run backend tests
+        run: npm test
+      - name: TypeScript check
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build
+
+  admin:
+    name: Admin · Typecheck and build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mersal-admin
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mersal-admin/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  mobile:
+    name: Mobile · Typecheck and Expo export
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mersal-app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: mersal-app/package-lock.json
+      - run: npm ci
+      - name: TypeScript check
+        run: npx tsc --noEmit
+      - name: Expo web export
+        run: npx expo export --platform web
