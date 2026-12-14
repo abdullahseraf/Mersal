@@ -1,0 +1,202 @@
+import React, { useState } from 'react';
+import { RefreshControl, ScrollView, View, TouchableOpacity, StyleSheet } from 'react-native';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import {
+  ActiveOrderCard,
+  AnimatedEntrance,
+  AppHeader,
+  EmptyState,
+  MersalIcon,
+  MersalText,
+  ScreenContainer,
+  SegmentedTabs,
+  StatusBadge,
+  StatusTone,
+} from '../../components';
+import { useOrders } from '../../hooks';
+import { CustomerStackParamList, OrderStatus } from '../../types';
+import { ROUTES } from '../../constants/routes';
+import { formatPrice, shortOrderId } from '../../utils/format';
+import { colors, radius, spacing } from '../../theme';
+
+type TabKey = 'current' | 'previous';
+
+const STATUS_META: Record<OrderStatus, { label: string; tone: StatusTone }> = {
+  searching: { label: 'قيد البحث', tone: 'info' },
+  accepted: { label: 'مقبول', tone: 'info' },
+  picked_up: { label: 'مستلم', tone: 'warning' },
+  in_transit: { label: 'في الطريق', tone: 'info' },
+  delivered: { label: 'تم التسليم', tone: 'success' },
+  cancelled: { label: 'ملغي', tone: 'error' },
+  failed: { label: 'تعذّر التسليم', tone: 'error' },
+};
+
+/**
+ * C4.1 طلباتي & C4.1 ب طلباتي · الحالية — Literal Figma layout
+ */
+export const MyOrdersScreen: React.FC = () => {
+  const navigation = useNavigation<NativeStackNavigationProp<CustomerStackParamList>>();
+  const { orders, activeOrder, updateDraft, refresh, loading, loadError } = useOrders();
+  const [tab, setTab] = useState<TabKey>('current');
+  const [refreshing, setRefreshing] = useState(false);
+
+  const previousOrders = orders.filter((o) =>
+    ['delivered', 'cancelled', 'failed'].includes(o.status)
+  );
+
+  return (
+    <ScreenContainer edges={['top']}>
+      <AppHeader
+        type="home"
+        title="طلباتي"
+        hasUnreadNotifications
+        onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
+      />
+
+      <AnimatedEntrance delay={20}>
+        <SegmentedTabs
+          tabs={[
+            { key: 'current', label: 'الحالية' },
+            { key: 'previous', label: 'السابقة' },
+          ]}
+          activeKey={tab}
+          onChange={setTab}
+        />
+      </AnimatedEntrance>
+
+      <ScrollView
+        showsVerticalScrollIndicator={false}
+        contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing || loading}
+            tintColor={colors.action.primary}
+            onRefresh={async () => {
+              setRefreshing(true);
+              await refresh();
+              setRefreshing(false);
+            }}
+          />
+        }
+      >
+        {loadError && (
+          <TouchableOpacity activeOpacity={0.8} onPress={() => refresh()}>
+            <MersalText variant="bodyMedium" color={colors.status.error} align="center">
+              {loadError} · اضغط للمحاولة مجدداً
+            </MersalText>
+          </TouchableOpacity>
+        )}
+        {tab === 'current' ? (
+          activeOrder ? (
+            <AnimatedEntrance delay={60}>
+              <ActiveOrderCard
+                routeText={`${activeOrder.pickupAddress.split('،')[0]} ← ${activeOrder.dropoffAddress.split('،')[0]}`}
+                etaText={`${activeOrder.etaMinutes ?? 8} د`}
+                status={activeOrder.status}
+                onPress={() =>
+                  navigation.navigate(ROUTES.C3_TRACK_ORDER, { orderId: activeOrder.id })
+                }
+              />
+            </AnimatedEntrance>
+          ) : (
+            <AnimatedEntrance delay={60}>
+              <EmptyState
+                icon="package"
+                title="لا توجد طلبات حالية"
+                description="يمكنك إنشاء طلب توصيل جديد في أي وقت."
+                actionLabel="إنشاء طلب جديد"
+                onActionPress={() => navigation.navigate(ROUTES.C2_ROUTE)}
+              />
+            </AnimatedEntrance>
+          )
+        ) : previousOrders.length === 0 ? (
+          <AnimatedEntrance delay={60}>
+            <EmptyState
+              icon="document-clean"
+              title="لا توجد طلبات سابقة"
+              description="ستظهر طلباتك المكتملة أو الملغاة هنا."
+            />
+          </AnimatedEntrance>
+        ) : (
+          previousOrders.map((order, idx) => {
+            const meta = STATUS_META[order.status];
+            return (
+              <AnimatedEntrance key={order.id} delay={50 + idx * 40}>
+                <View style={styles.orderCard}>
+                  <View style={styles.orderTop}>
+                    <View style={styles.orderRouteWrap}>
+                      <MersalText variant="h3">
+                        {order.pickupAddress.split('،')[0]} ← {order.dropoffAddress.split('،')[0]}
+                      </MersalText>
+                      <MersalText variant="caption" color={colors.text.secondary}>
+                        #{shortOrderId(order.id)} · {order.itemDescription}
+                      </MersalText>
+                    </View>
+                    <MersalIcon name="package" size={20} color={colors.text.secondary} />
+                  </View>
+
+                  <StatusBadge label={meta.label} tone={meta.tone} />
+
+                  <View style={styles.orderBottom}>
+                    <MersalText variant="h3">{formatPrice(order.priceSyp)}</MersalText>
+                    {order.status === 'delivered' && (
+                      <TouchableOpacity
+                        activeOpacity={0.75}
+                        onPress={() => {
+                          updateDraft({
+                            pickupAddress: order.pickupAddress,
+                            dropoffAddress: order.dropoffAddress,
+                          });
+                          navigation.navigate(ROUTES.C2_ROUTE);
+                        }}
+                      >
+                        <MersalText variant="buttonSmall" color={colors.action.primary}>
+                          إعادة الطلب
+                        </MersalText>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                </View>
+              </AnimatedEntrance>
+            );
+          })
+        )}
+      </ScrollView>
+    </ScreenContainer>
+  );
+};
+
+const styles = StyleSheet.create({
+  scrollContent: {
+    paddingTop: spacing.md,
+    paddingBottom: 112,
+    gap: spacing.md,
+  },
+  orderCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.xl,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  orderTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
+  },
+  orderRouteWrap: {
+    flex: 1,
+    gap: 2,
+  },
+  orderBottom: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingTop: spacing.xs,
+    borderTopWidth: 1,
+    borderTopColor: colors.border.subtle,
+  },
+});

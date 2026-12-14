@@ -1,0 +1,234 @@
+import { Platform } from 'react-native';
+import { SavedAddress, User } from '../types';
+
+/**
+ * Mersal API client (talks to `mersal-backend`).
+ *
+ * Set EXPO_PUBLIC_API_URL (e.g. https://api.example.com) for real devices and
+ * release builds. Without it, development falls back to the local machine:
+ * `10.0.2.2` on the Android emulator and `localhost` elsewhere. Release builds
+ * must use https (Android blocks cleartext http).
+ */
+const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
+const ROOT_URL = (process.env.EXPO_PUBLIC_API_URL ?? `http://${DEV_HOST}:4000`).replace(/\/+$/, '');
+const BASE_URL = `${ROOT_URL}/api/v1`;
+const REQUEST_TIMEOUT_MS = 15000;
+
+let authToken: string | null = null;
+let onUnauthorized: (() => void) | null = null;
+
+export function setAuthToken(token: string | null): void {
+  authToken = token;
+}
+
+/** Called when the server rejects the stored token (expired / user deleted). */
+export function setUnauthorizedHandler(handler: (() => void) | null): void {
+  onUnauthorized = handler;
+}
+
+export class ApiError extends Error {
+  constructor(
+    public status: number,
+    message: string
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export function errorMessage(err: unknown, fallback = 'حدث خطأ غير متوقع'): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+/**
+ * Picks a user-facing message from an error body. Validation errors carry zod's
+ * English defaults, so those are replaced by a generic Arabic text unless the
+ * server supplied its own Arabic message (e.g. invalid phone number).
+ */
+function serverMessage(payload: unknown, status: number): string {
+  const body = payload as { error?: string; details?: { message?: string }[] };
+  if (body.details?.length) {
+    const custom = body.details.find((d) => d.message && /[\u0600-\u06FF]/.test(d.message));
+    return custom?.message ?? 'بعض البيانات غير صالحة، تحقق من الحقول وحاول مجدداً';
+  }
+  if (body.error && /[\u0600-\u06FF]/.test(body.error)) return body.error;
+  if (status === 429) return 'محاولات كثيرة، حاول لاحقاً';
+  if (status >= 500) return 'حدث خطأ في الخادم، حاول لاحقاً';
+  return 'تعذّر تنفيذ الطلب';
+}
+
+export async function apiRequest<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+  let response: Response;
+  try {
+    response = await fetch(`${BASE_URL}${path}`, {
+      ...options,
+      signal: controller.signal,
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        ...options.headers,
+      },
+    });
+  } catch {
+    throw new ApiError(0, 'تعذّر الاتصال بالخادم، تحقق من الإنترنت وحاول مجدداً');
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const payload = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    // A 401 on an authenticated request means the session is no longer valid.
+    if (response.status === 401 && authToken && onUnauthorized) onUnauthorized();
+    throw new ApiError(response.status, serverMessage(payload, response.status));
+  }
+  return payload as T;
+}
+
+// ---- server shapes (what the backend actually returns) ----
+
+export type ServerOrderStatus =
+  | 'searching'
+  | 'accepted'
+  | 'picked_up'
+  | 'in_transit'
+  | 'delivered'
+  | 'cancelled'
+  | 'failed';
+
+export interface ServerOrder {
+  id: string;
+  status: ServerOrderStatus;
+  courierId?: string;
+  pickupAddress: string;
+  dropoffAddress: string;
+  recipientName: string;
+  recipientPhone: string;
+  itemType: string;
+  itemSize: 'small' | 'medium' | 'large';
+  notes?: string;
+  fragile: boolean;
+  payer: 'sender' | 'recipient';
+  totalPriceSyp: number;
+  deliveryCode?: string;
+  etaMinutes: number;
+  rating?: number;
+  cancelReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ServerCourier {
+  id: string;
+  name: string;
+  rating: number;
+  ratingCount: number;
+  completedDeliveries: number;
+  vehicleType: 'motorcycle' | 'car' | 'bicycle';
+  vehicleModel: string;
+  isOnline: boolean;
+  plateNumber?: string;
+}
+
+export interface ServerAddress extends SavedAddress {
+  userId?: string;
+  isDefault: boolean;
+}
+
+export interface CreateOrderBody {
+  pickupAddress: string;
+  dropoffAddress: string;
+  recipientName: string;
+  recipientPhone: string;
+  itemType: string;
+  itemSize: 'small' | 'medium' | 'large';
+  notes?: string;
+  fragile: boolean;
+  payer: 'sender' | 'recipient';
+}
+
+export type AddressInput = Omit<SavedAddress, 'id'>;
+
+export const mersalApi = {
+  auth: {
+    sendOtp: (phone: string) =>
+      apiRequest<{ sent: boolean }>('/auth/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone }),
+      }),
+    verifyOtp: (phone: string, code: string, name?: string) =>
+      apiRequest<{ token: string; user: User }>('/auth/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone, code, ...(name ? { name } : {}) }),
+      }),
+  },
+  users: {
+    me: () => apiRequest<{ user: User }>('/users/me'),
+    updateMe: (patch: { name: string }) =>
+      apiRequest<{ user: User }>('/users/me', {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    deleteMe: () => apiRequest<{ deleted: boolean }>('/users/me', { method: 'DELETE' }),
+  },
+  addresses: {
+    list: () => apiRequest<{ addresses: ServerAddress[] }>('/addresses'),
+    create: (addr: AddressInput) =>
+      apiRequest<{ address: ServerAddress }>('/addresses', {
+        method: 'POST',
+        body: JSON.stringify(addr),
+      }),
+    update: (id: string, patch: Partial<AddressInput>) =>
+      apiRequest<{ address: ServerAddress }>(`/addresses/${id}`, {
+        method: 'PATCH',
+        body: JSON.stringify(patch),
+      }),
+    remove: (id: string) =>
+      apiRequest<{ deleted: boolean }>(`/addresses/${id}`, { method: 'DELETE' }),
+  },
+  orders: {
+    list: () => apiRequest<{ orders: ServerOrder[] }>('/orders'),
+    get: (id: string) =>
+      apiRequest<{ order: ServerOrder; courier?: ServerCourier }>(`/orders/${id}`),
+    create: (body: CreateOrderBody) =>
+      apiRequest<{ order: ServerOrder }>('/orders', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    cancel: (id: string, reason?: string) =>
+      apiRequest<{ order: ServerOrder }>(`/orders/${id}/cancel`, {
+        method: 'POST',
+        body: JSON.stringify(reason ? { reason } : {}),
+      }),
+    rate: (id: string, rating: number, reasons?: string[]) =>
+      apiRequest<{ order: ServerOrder }>(`/orders/${id}/rate`, {
+        method: 'POST',
+        body: JSON.stringify({ rating, reasons }),
+      }),
+    report: (id: string, issueType: string, details?: string) =>
+      apiRequest<{ reported: boolean }>(`/orders/${id}/report`, {
+        method: 'POST',
+        body: JSON.stringify({ issueType, details }),
+      }),
+  },
+  couriers: {
+    favorites: () => apiRequest<{ couriers: ServerCourier[] }>('/couriers/favorites'),
+    toggleFavorite: (id: string) =>
+      apiRequest<{ isFavorite: boolean }>(`/couriers/${id}/favorite`, { method: 'POST' }),
+  },
+  notifications: {
+    list: () => apiRequest<{ notifications: unknown[] }>('/notifications'),
+    markRead: (id: string) =>
+      apiRequest<{ notification: unknown }>(`/notifications/${id}/read`, { method: 'PATCH' }),
+  },
+  support: {
+    submitComplaint: (category: string, message: string) =>
+      apiRequest<{ complaint: unknown }>('/support/complaints', {
+        method: 'POST',
+        body: JSON.stringify({ category, message }),
+      }),
+  },
+};
