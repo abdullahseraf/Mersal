@@ -5,13 +5,14 @@ import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
   AppHeader,
+  MersalButton,
   MersalIcon,
   MersalText,
   ScreenContainer,
   Switch,
 } from '../../components';
 import { useApp } from '../../hooks';
-import { errorMessage, mersalApi } from '../../services/api';
+import { AvailableOrder, CourierOrder, errorMessage, mersalApi, ServerOrder } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { images } from '../../assets/images';
@@ -26,28 +27,95 @@ export const CourierHomeScreen: React.FC = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [onlineBusy, setOnlineBusy] = useState(true);
   const [onlineError, setOnlineError] = useState<string>();
+  const [totalSyp, setTotalSyp] = useState(0);
+  const [completedCount, setCompletedCount] = useState(0);
+  const [latestDelivered, setLatestDelivered] = useState<CourierOrder | null>(null);
+  const [activeAssigned, setActiveAssigned] = useState<ServerOrder | null>(null);
+  const [available, setAvailable] = useState<AvailableOrder[]>([]);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
   // Guards against a slow status load overwriting a newer toggle.
   const onlineRequest = useRef(0);
 
-  const syncOnline = useCallback(async (request: () => Promise<{ isOnline: boolean }>) => {
-    const id = ++onlineRequest.current;
-    setOnlineBusy(true);
-    setOnlineError(undefined);
+  const loadCourierDashboard = useCallback(async () => {
     try {
-      const res = await request();
-      if (id === onlineRequest.current) setIsOnline(res.isOnline);
-    } catch (err) {
-      if (id === onlineRequest.current) setOnlineError(errorMessage(err));
-    } finally {
-      if (id === onlineRequest.current) setOnlineBusy(false);
+      const [earnRes, myOrdersRes] = await Promise.all([
+        mersalApi.courier.earnings(),
+        mersalApi.orders.list(),
+      ]);
+      setTotalSyp(earnRes.totalSyp);
+      setCompletedCount(earnRes.completedCount);
+      setLatestDelivered(earnRes.entries[0] ?? null);
+      const active = myOrdersRes.orders.find((o) =>
+        ['accepted', 'picked_up', 'in_transit'].includes(o.status)
+      );
+      setActiveAssigned(active ?? null);
+    } catch {
+      // Ignore transient dashboard errors
     }
   }, []);
+
+  const loadAvailable = useCallback(async () => {
+    try {
+      const res = await mersalApi.courier.availableOrders();
+      setAvailable(res.orders);
+    } catch {
+      setAvailable([]);
+    }
+  }, []);
+
+  const syncOnline = useCallback(
+    async (request: () => Promise<{ isOnline: boolean }>) => {
+      const id = ++onlineRequest.current;
+      setOnlineBusy(true);
+      setOnlineError(undefined);
+      try {
+        const res = await request();
+        if (id === onlineRequest.current) {
+          setIsOnline(res.isOnline);
+          if (res.isOnline) {
+            loadAvailable();
+          } else {
+            setAvailable([]);
+          }
+        }
+      } catch (err) {
+        if (id === onlineRequest.current) setOnlineError(errorMessage(err));
+      } finally {
+        if (id === onlineRequest.current) setOnlineBusy(false);
+      }
+    },
+    [loadAvailable]
+  );
 
   useFocusEffect(
     useCallback(() => {
       syncOnline(mersalApi.courier.status);
-    }, [syncOnline])
+      loadCourierDashboard();
+    }, [syncOnline, loadCourierDashboard])
   );
+
+  useEffect(() => {
+    if (!isOnline) return;
+    loadAvailable();
+    const id = setInterval(loadAvailable, 5000);
+    return () => clearInterval(id);
+  }, [isOnline, loadAvailable]);
+
+  const handleAccept = async (orderId: string) => {
+    if (acceptingId) return;
+    setAcceptingId(orderId);
+    setOnlineError(undefined);
+    try {
+      await mersalApi.courier.accept(orderId);
+      await loadCourierDashboard();
+      await loadAvailable();
+      navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId });
+    } catch (err) {
+      setOnlineError(errorMessage(err));
+    } finally {
+      setAcceptingId(null);
+    }
+  };
   const pulseScale = useRef(new Animated.Value(0.92)).current;
   const pulseOpacity = useRef(new Animated.Value(0.75)).current;
 
@@ -175,10 +243,12 @@ export const CourierHomeScreen: React.FC = () => {
 
                 <TouchableOpacity
                   activeOpacity={0.85}
-                  disabled={!isOnline}
-                  onPress={() =>
-                    navigation.navigate(ROUTES.D3_CONFIRM_DELIVERY, { orderId: 'demo-order-1' })
-                  }
+                  disabled={!activeAssigned}
+                  onPress={() => {
+                    if (activeAssigned) {
+                      navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId: activeAssigned.id });
+                    }
+                  }}
                   style={styles.livePill}
                 >
                   <View
@@ -188,7 +258,11 @@ export const CourierHomeScreen: React.FC = () => {
                     ]}
                   />
                   <MersalText variant="caption" color={colors.text.primary}>
-                    {isOnline ? 'بانتظار طلب جديد' : 'الاستقبال متوقف'}
+                    {activeAssigned
+                      ? 'لديك طلب نشط — اضغط للمتابعة'
+                      : isOnline
+                        ? `متاح (${available.length} طلبات)`
+                        : 'الاستقبال متوقف'}
                   </MersalText>
                 </TouchableOpacity>
               </View>
@@ -196,22 +270,72 @@ export const CourierHomeScreen: React.FC = () => {
           </View>
         </AnimatedEntrance>
 
+        {/* Active Assigned Order */}
+        {activeAssigned && (
+          <AnimatedEntrance delay={120}>
+            <View style={styles.earningCard}>
+              <MersalText variant="caption" color={colors.action.primary}>
+                طلبك النشط حالياً
+              </MersalText>
+              <MersalText variant="bodyMedium">
+                {activeAssigned.pickupAddress} ← {activeAssigned.dropoffAddress}
+              </MersalText>
+              <MersalText variant="h2" color={colors.text.primary}>
+                {activeAssigned.totalPriceSyp.toLocaleString('en-US')} ل.س
+              </MersalText>
+              <MersalButton
+                title="متابعة تنفيذ الطلب"
+                onPress={() =>
+                  navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId: activeAssigned.id })
+                }
+              />
+            </View>
+          </AnimatedEntrance>
+        )}
+
+        {/* Available Orders */}
+        {isOnline && available.length > 0 && (
+          <AnimatedEntrance delay={140} style={styles.recentSection}>
+            <View style={styles.sectionHead}>
+              <View style={styles.sectionTitleWrap}>
+                <View style={styles.accentBar} />
+                <MersalText variant="h3">طلبات متاحة بالقرب منك ({available.length})</MersalText>
+              </View>
+            </View>
+            {available.map((item) => (
+              <View key={item.id} style={styles.earningCard}>
+                <MersalText variant="bodyMedium">
+                  {item.pickupAddress} ← {item.dropoffAddress}
+                </MersalText>
+                <MersalText variant="caption" color={colors.text.secondary}>
+                  {item.itemType} · {item.totalPriceSyp.toLocaleString('en-US')} ل.س
+                </MersalText>
+                <MersalButton
+                  title={acceptingId === item.id ? 'جاري القبول...' : 'قبول الطلب'}
+                  loading={acceptingId === item.id}
+                  onPress={() => handleAccept(item.id)}
+                />
+              </View>
+            ))}
+          </AnimatedEntrance>
+        )}
+
         {/* Stats Row */}
         <AnimatedEntrance delay={160} style={styles.statsRow}>
           <View style={styles.statCard}>
             <MersalText variant="caption" color={colors.text.secondary} align="center">
-              أرباح اليوم
+              إجمالي الأرباح
             </MersalText>
             <MersalText variant="h2" color={colors.text.primary} align="center">
-              200,000 ل.س
+              {totalSyp.toLocaleString('en-US')} ل.س
             </MersalText>
           </View>
           <View style={styles.statCard}>
             <MersalText variant="caption" color={colors.text.secondary} align="center">
-              توصيلات اليوم المكتملة
+              التوصيلات المكتملة
             </MersalText>
             <MersalText variant="h2" color={colors.action.primary} align="center">
-              8
+              {completedCount}
             </MersalText>
           </View>
         </AnimatedEntrance>
@@ -221,29 +345,36 @@ export const CourierHomeScreen: React.FC = () => {
           <View style={styles.sectionHead}>
             <View style={styles.sectionTitleWrap}>
               <View style={styles.accentBar} />
-              <MersalText variant="h3">آخر توصيلات اليوم</MersalText>
+              <MersalText variant="h3">آخر توصيل مكتمل</MersalText>
             </View>
             <TouchableOpacity
-              onPress={() => navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId: 'demo-1' })}
+              onPress={() => {
+                if (latestDelivered) {
+                  navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId: latestDelivered.id });
+                }
+              }}
               activeOpacity={0.75}
             >
               <MersalText variant="bodyMedium" color={colors.action.primary}>
-                عرض الكل
+                {latestDelivered ? 'عرض التفاصيل' : ''}
               </MersalText>
             </TouchableOpacity>
           </View>
 
           <View style={styles.earningCard}>
             <MersalText variant="caption" color={colors.text.secondary}>
-              آخر توصيل مكتمل اليوم
+              {latestDelivered ? 'آخر توصيل مكتمل' : 'لا توجد توصيلات مكتملة بعد'}
             </MersalText>
-            <MersalText variant="bodyMedium">المزة ← الميدان</MersalText>
-            <MersalText variant="h2" color={colors.text.primary}>
-              25,000 ل.س
+            <MersalText variant="bodyMedium">
+              {latestDelivered
+                ? `${latestDelivered.pickupAddress} ← ${latestDelivered.dropoffAddress}`
+                : 'فعّل الاتصال لاستقبال أول طلب'}
             </MersalText>
-            <MersalText variant="caption" color={colors.text.secondary}>
-              نقداً عند التسليم
-            </MersalText>
+            {latestDelivered && (
+              <MersalText variant="h2" color={colors.text.primary}>
+                {latestDelivered.totalPriceSyp.toLocaleString('en-US')} ل.س
+              </MersalText>
+            )}
           </View>
         </AnimatedEntrance>
       </ScrollView>

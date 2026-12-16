@@ -1,12 +1,13 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   View,
-  ImageBackground,
   TouchableOpacity,
   TextInput,
   ScrollView,
   StyleSheet,
+  Platform,
 } from 'react-native';
+import MapView, { Region } from 'react-native-maps';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -21,34 +22,95 @@ import {
 } from '../../components';
 import { useOrders } from '../../hooks';
 import { ROUTES } from '../../constants/routes';
-import { images } from '../../assets/images';
 import { colors, radius, shadows, sizes, spacing, typography } from '../../theme';
 
+interface AreaPreset {
+  name: string;
+  latitude: number;
+  longitude: number;
+}
+
+const DAMASCUS_AREAS: AreaPreset[] = [
+  { name: 'المزة، دمشق', latitude: 33.5015, longitude: 36.249 },
+  { name: 'المالكي، دمشق', latitude: 33.5175, longitude: 36.271 },
+  { name: 'أبو رمانة، دمشق', latitude: 33.5162, longitude: 36.2795 },
+  { name: 'الشعلان، دمشق', latitude: 33.5198, longitude: 36.2868 },
+  { name: 'كفرسوسة، دمشق', latitude: 33.4958, longitude: 36.2655 },
+  { name: 'الميدان، دمشق', latitude: 33.491, longitude: 36.2985 },
+  { name: 'باب توما، دمشق', latitude: 33.5125, longitude: 36.3132 },
+  { name: 'جرمانا، ريف دمشق', latitude: 33.4855, longitude: 36.3465 },
+];
+
+const DEFAULT_REGION: Region = {
+  latitude: 33.5138,
+  longitude: 36.2765,
+  latitudeDelta: 0.035,
+  longitudeDelta: 0.035,
+};
+
+function nearestAreaName(lat: number, lng: number): string {
+  let best = DAMASCUS_AREAS[0];
+  let bestDist = Infinity;
+  for (const area of DAMASCUS_AREAS) {
+    const d = (area.latitude - lat) ** 2 + (area.longitude - lng) ** 2;
+    if (d < bestDist) {
+      bestDist = d;
+      best = area;
+    }
+  }
+  return best.name;
+}
+
 /**
- * C2.2 تحديد الموقع على الخريطة & C2.2 ب تحديد موقع التسليم — Live OrderContext
+ * C2.2 تحديد الموقع على الخريطة & C2.2 ب تحديد موقع التسليم — Interactive MapView + Live OrderContext
  */
 export const SelectLocationMapScreen: React.FC = () => {
   const navigation = useNavigation();
   const route = useRoute();
   const insets = useSafeAreaInsets();
+  const mapRef = useRef<MapView | null>(null);
   const isDropoff = route.name === ROUTES.C2_DROPOFF_MAP;
 
   const { savedAddresses, draft, updateDraft } = useOrders();
   const currentValue = isDropoff ? draft.dropoffAddress : draft.pickupAddress;
 
-  // Preselect only when the current value is exactly a saved address; otherwise the typed text is used.
   const [selectedId, setSelectedId] = useState<string | undefined>(
     () => savedAddresses.find((a) => a.details === currentValue)?.id
   );
   const [search, setSearch] = useState('');
+  const [mapAddress, setMapAddress] = useState<string>(
+    currentValue || 'دمشق، ساحة الأمويين'
+  );
+  const [region, setRegion] = useState<Region>(DEFAULT_REGION);
 
   const filtered = savedAddresses.filter(
     (a) => a.label.includes(search) || a.details.includes(search) || a.area.includes(search)
   );
 
+  const handleRegionChangeComplete = (next: Region) => {
+    setRegion(next);
+    setSelectedId(undefined);
+    const fallback = nearestAreaName(next.latitude, next.longitude);
+    setMapAddress(`${fallback} (${next.latitude.toFixed(4)}, ${next.longitude.toFixed(4)})`);
+  };
+
+  const handleSelectPreset = (area: AreaPreset) => {
+    setSelectedId(undefined);
+    setSearch('');
+    setMapAddress(area.name);
+    const next: Region = {
+      latitude: area.latitude,
+      longitude: area.longitude,
+      latitudeDelta: 0.02,
+      longitudeDelta: 0.02,
+    };
+    setRegion(next);
+    mapRef.current?.animateToRegion(next, 350);
+  };
+
   const handleConfirm = () => {
     const chosen = savedAddresses.find((a) => a.id === selectedId);
-    const value = chosen ? chosen.details : search.trim() || currentValue;
+    const value = chosen ? chosen.details : search.trim() || mapAddress || 'دمشق، ساحة الأمويين';
     if (isDropoff) {
       updateDraft({ dropoffAddress: value });
     } else {
@@ -57,11 +119,26 @@ export const SelectLocationMapScreen: React.FC = () => {
     navigation.goBack();
   };
 
+  const activeLabel =
+    savedAddresses.find((a) => a.id === selectedId)?.details || search.trim() || mapAddress;
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
-      <ImageBackground source={images.cityMapBg} resizeMode="cover" style={styles.mapBg}>
-        <View style={styles.mapTint}>
+      <View style={styles.mapWrap}>
+        {Platform.OS !== 'web' && (
+          <MapView
+            ref={mapRef}
+            style={StyleSheet.absoluteFill}
+            initialRegion={region}
+            onRegionChangeComplete={handleRegionChangeComplete}
+            userInterfaceStyle="dark"
+            showsUserLocation
+            showsMyLocationButton={false}
+          />
+        )}
+
+        <View pointerEvents="box-none" style={styles.overlayLayer}>
           <AnimatedEntrance
             delay={20}
             style={[styles.topBar, { top: Math.max(insets.top, spacing.md) }]}
@@ -81,14 +158,14 @@ export const SelectLocationMapScreen: React.FC = () => {
                   setSearch(t);
                   if (t.trim()) setSelectedId(undefined);
                 }}
-                placeholder="ابحث عن عنوان أو حي في دمشق..."
+                placeholder="اكتب العنوان أو الحي في دمشق..."
                 placeholderTextColor={colors.text.secondary}
                 style={styles.searchInput}
               />
             </View>
           </AnimatedEntrance>
 
-          <AnimatedEntrance delay={80} style={styles.pinCenter}>
+          <View pointerEvents="none" style={styles.pinCenter}>
             <View style={styles.hintPill}>
               <MersalText variant="caption" color={colors.text.primary}>
                 {isDropoff ? 'حرّك الخريطة لتحديد موقع التسليم' : 'حرّك الخريطة لتحديد موقع الاستلام'}
@@ -97,30 +174,79 @@ export const SelectLocationMapScreen: React.FC = () => {
             <View style={styles.halo}>
               <MapMarker type={isDropoff ? 'dropoff' : 'pickup'} />
             </View>
-          </AnimatedEntrance>
+          </View>
         </View>
-      </ImageBackground>
+      </View>
 
       <AnimatedEntrance
         delay={120}
         style={[styles.sheet, shadows.overlay, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
       >
         <View style={styles.handle} />
-        <SectionHeader title="عناوينك المحفوظة" />
-        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.addrList}>
-          {filtered.map((addr) => (
-            <AddressCard
-              key={addr.id}
-              label={addr.label}
-              details={addr.details}
-              selected={selectedId === addr.id}
-              onPress={() => {
-                setSelectedId(addr.id);
-                setSearch('');
-              }}
-            />
+        <View style={styles.selectedBanner}>
+          <MersalIcon name="location-1" size={16} color={colors.action.primary} />
+          <MersalText variant="body" color={colors.text.primary} numberOfLines={1} style={styles.selectedText}>
+            {activeLabel}
+          </MersalText>
+        </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.presetsRow}
+        >
+          {DAMASCUS_AREAS.map((area) => (
+            <TouchableOpacity
+              key={area.name}
+              onPress={() => handleSelectPreset(area)}
+              activeOpacity={0.8}
+              style={[
+                styles.presetChip,
+                mapAddress === area.name && !selectedId && !search.trim() && styles.presetChipActive,
+              ]}
+            >
+              <MersalText
+                variant="caption"
+                color={
+                  mapAddress === area.name && !selectedId && !search.trim()
+                    ? colors.background.canvas
+                    : colors.text.secondary
+                }
+              >
+                {area.name.split('،')[0]}
+              </MersalText>
+            </TouchableOpacity>
           ))}
         </ScrollView>
+
+        {filtered.length > 0 && (
+          <>
+            <SectionHeader title="عناوينك المحفوظة" />
+            <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={styles.addrList}>
+              {filtered.map((addr) => (
+                <AddressCard
+                  key={addr.id}
+                  label={addr.label}
+                  details={addr.details}
+                  selected={selectedId === addr.id}
+                  onPress={() => {
+                    setSelectedId(addr.id);
+                    setSearch('');
+                    const next: Region = {
+                      latitude: addr.latitude,
+                      longitude: addr.longitude,
+                      latitudeDelta: 0.02,
+                      longitudeDelta: 0.02,
+                    };
+                    setRegion(next);
+                    mapRef.current?.animateToRegion(next, 350);
+                  }}
+                />
+              ))}
+            </ScrollView>
+          </>
+        )}
+
         <MersalButton
           title={isDropoff ? 'تأكيد موقع التسليم' : 'تأكيد موقع الاستلام'}
           onPress={handleConfirm}
@@ -135,12 +261,12 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: colors.background.canvas,
   },
-  mapBg: {
+  mapWrap: {
     flex: 1,
+    position: 'relative',
   },
-  mapTint: {
-    flex: 1,
-    backgroundColor: 'rgba(11, 18, 31, 0.38)',
+  overlayLayer: {
+    ...StyleSheet.absoluteFill,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -183,7 +309,7 @@ const styles = StyleSheet.create({
   pinCenter: {
     alignItems: 'center',
     gap: spacing.sm,
-    marginBottom: 80,
+    marginBottom: 24,
   },
   hintPill: {
     backgroundColor: 'rgba(16, 24, 40, 0.92)',
@@ -217,6 +343,37 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: colors.border.default,
     alignSelf: 'center',
+  },
+  selectedBanner: {
+    flexDirection: 'row-reverse',
+    alignItems: 'center',
+    gap: spacing.xs,
+    backgroundColor: colors.background.surface,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  selectedText: {
+    flex: 1,
+    textAlign: 'right',
+  },
+  presetsRow: {
+    gap: spacing.xs,
+    paddingVertical: 2,
+  },
+  presetChip: {
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+    backgroundColor: colors.background.surface,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  presetChipActive: {
+    backgroundColor: colors.action.primary,
+    borderColor: colors.action.primary,
   },
   addrList: {
     gap: spacing.sm,

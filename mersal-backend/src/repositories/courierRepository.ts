@@ -10,6 +10,10 @@ export interface RegisterCourierInput {
   vehicleType: CourierProfileRecord['vehicleType'];
   vehicleModel: string;
   plateNumber: string;
+  idFrontUrl?: string;
+  idBackUrl?: string;
+  licenseUrl?: string;
+  vehiclePhotoUrl?: string;
 }
 
 export interface AdminCourierPatch {
@@ -17,6 +21,19 @@ export interface AdminCourierPatch {
   subscriptionState?: CourierProfileRecord['subscriptionState'];
   isOnline?: boolean;
   extendDays?: number;
+  rejectionReason?: string;
+}
+
+export interface AdminCourierDetail extends CourierProfileRecord {
+  nationalId?: string;
+  idFrontUrl?: string;
+  idBackUrl?: string;
+  licenseUrl?: string;
+  vehiclePhotoUrl?: string;
+  rejectionReason?: string;
+  reviewedAt?: string;
+  userPhone?: string;
+  userName?: string;
 }
 
 export const courierRepository = {
@@ -40,6 +57,25 @@ export const courierRepository = {
   async listAll(): Promise<CourierProfileRecord[]> {
     const rows = await prisma.courierProfile.findMany();
     return rows.map(toCourierRecord);
+  },
+
+  async listAllForAdmin(): Promise<AdminCourierDetail[]> {
+    const rows = await prisma.courierProfile.findMany({
+      include: { user: { select: { name: true, phone: true } } },
+      orderBy: { reviewedAt: 'asc' },
+    });
+    return rows.map((c) => ({
+      ...toCourierRecord(c),
+      ...(c.nationalId ? { nationalId: c.nationalId } : {}),
+      ...(c.idFrontUrl ? { idFrontUrl: c.idFrontUrl } : {}),
+      ...(c.idBackUrl ? { idBackUrl: c.idBackUrl } : {}),
+      ...(c.licenseUrl ? { licenseUrl: c.licenseUrl } : {}),
+      ...(c.vehiclePhotoUrl ? { vehiclePhotoUrl: c.vehiclePhotoUrl } : {}),
+      ...(c.rejectionReason ? { rejectionReason: c.rejectionReason } : {}),
+      ...(c.reviewedAt ? { reviewedAt: c.reviewedAt.toISOString() } : {}),
+      userPhone: c.user.phone,
+      userName: c.user.name,
+    }));
   },
 
   async countStats(): Promise<{
@@ -71,6 +107,11 @@ export const courierRepository = {
             id: newId('c'),
             userId,
             name: input.fullName,
+            nationalId: input.nationalId,
+            idFrontUrl: input.idFrontUrl,
+            idBackUrl: input.idBackUrl,
+            licenseUrl: input.licenseUrl,
+            vehiclePhotoUrl: input.vehiclePhotoUrl,
             rating: 5.0,
             ratingCount: 0,
             completedDeliveries: 0,
@@ -92,6 +133,14 @@ export const courierRepository = {
         where: { userId },
         data: {
           name: input.fullName,
+          nationalId: input.nationalId,
+          ...(input.idFrontUrl !== undefined ? { idFrontUrl: input.idFrontUrl } : {}),
+          ...(input.idBackUrl !== undefined ? { idBackUrl: input.idBackUrl } : {}),
+          ...(input.licenseUrl !== undefined ? { licenseUrl: input.licenseUrl } : {}),
+          ...(input.vehiclePhotoUrl !== undefined
+            ? { vehiclePhotoUrl: input.vehiclePhotoUrl }
+            : {}),
+          rejectionReason: null,
           vehicleType: input.vehicleType,
           vehicleModel: input.vehicleModel,
           plateNumber: input.plateNumber,
@@ -177,12 +226,12 @@ export const courierRepository = {
   async adminUpdateCourier(
     id: string,
     patch: AdminCourierPatch
-  ): Promise<CourierProfileRecord> {
+  ): Promise<AdminCourierDetail> {
     return prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { id } });
       if (!courier) throw new HttpError(404, 'المندوب غير موجود');
 
-      const { extendDays, ...fields } = patch;
+      const { extendDays, rejectionReason, ...fields } = patch;
       const nextStatus = fields.registrationStatus ?? courier.registrationStatus;
 
       let nextExpiresAt = courier.subscriptionExpiresAt;
@@ -205,12 +254,20 @@ export const courierRepository = {
         where: { id },
         data: {
           ...(fields.registrationStatus !== undefined
-            ? { registrationStatus: fields.registrationStatus }
+            ? {
+                registrationStatus: fields.registrationStatus,
+                reviewedAt: new Date(),
+                rejectionReason:
+                  fields.registrationStatus === 'rejected'
+                    ? (rejectionReason ?? 'لم تستوفِ الوثائق الشروط المطلوبة')
+                    : null,
+              }
             : {}),
           subscriptionState: nextSubState,
           subscriptionExpiresAt: nextExpiresAt,
           isOnline: nextIsOnline,
         },
+        include: { user: { select: { name: true, phone: true } } },
       });
 
       if (fields.registrationStatus) {
@@ -220,9 +277,38 @@ export const courierRepository = {
             role: fields.registrationStatus === 'approved' ? 'courier' : 'customer',
           },
         });
+
+        if (fields.registrationStatus === 'approved' || fields.registrationStatus === 'rejected') {
+          await tx.notification.create({
+            data: {
+              id: newId('notif'),
+              userId: courier.userId,
+              type: 'document',
+              title:
+                fields.registrationStatus === 'approved'
+                  ? 'تم اعتماد حسابك كمندوب'
+                  : 'تم رفض طلب التسجيل كمندوب',
+              body:
+                fields.registrationStatus === 'approved'
+                  ? 'يمكنك الآن تفعيل وضع الاتصال والبدء باستلام الطلبات.'
+                  : updated.rejectionReason ?? 'يرجى مراجعة الوثائق وإعادة الإرسال.',
+            },
+          });
+        }
       }
 
-      return toCourierRecord(updated);
+      return {
+        ...toCourierRecord(updated),
+        ...(updated.nationalId ? { nationalId: updated.nationalId } : {}),
+        ...(updated.idFrontUrl ? { idFrontUrl: updated.idFrontUrl } : {}),
+        ...(updated.idBackUrl ? { idBackUrl: updated.idBackUrl } : {}),
+        ...(updated.licenseUrl ? { licenseUrl: updated.licenseUrl } : {}),
+        ...(updated.vehiclePhotoUrl ? { vehiclePhotoUrl: updated.vehiclePhotoUrl } : {}),
+        ...(updated.rejectionReason ? { rejectionReason: updated.rejectionReason } : {}),
+        ...(updated.reviewedAt ? { reviewedAt: updated.reviewedAt.toISOString() } : {}),
+        userPhone: updated.user.phone,
+        userName: updated.user.name,
+      };
     });
   },
 };

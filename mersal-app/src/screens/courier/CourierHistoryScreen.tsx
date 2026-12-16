@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
@@ -10,24 +10,12 @@ import {
   ScreenContainer,
   SegmentedTabs,
 } from '../../components';
-import { CourierStackParamList, OrderStatus } from '../../types';
+import { mersalApi, ServerOrder } from '../../services/api';
+import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { spacing } from '../../theme';
 
 type TabKey = 'delivered' | 'cancelled';
-
-const COURIER_HISTORY: {
-  id: string;
-  route: string;
-  date: string;
-  price: number;
-  status: OrderStatus;
-}[] = [
-  { id: '2041', route: 'المزة ← الميدان', date: 'اليوم · 18:10', price: 25000, status: 'delivered' },
-  { id: '2039', route: 'أبو رمانة ← باب توما', date: 'اليوم · 15:40', price: 30000, status: 'delivered' },
-  { id: '2034', route: 'كفرسوسة ← المالكي', date: 'أمس · 19:20', price: 22000, status: 'delivered' },
-  { id: '2028', route: 'القصاع ← التجارة', date: 'أمس · 13:05', price: 18000, status: 'cancelled' },
-];
 
 /**
  * D4.1 سجل الطلبات (المندوب)
@@ -35,8 +23,20 @@ const COURIER_HISTORY: {
 export const CourierHistoryScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
   const [tab, setTab] = useState<TabKey>('delivered');
+  const [orders, setOrders] = useState<ServerOrder[]>([]);
 
-  const filtered = COURIER_HISTORY.filter((o) => o.status === tab);
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.orders
+        .list()
+        .then((res) => setOrders(res.orders))
+        .catch(() => {});
+    }, [])
+  );
+
+  const filtered = orders.filter((o) =>
+    tab === 'delivered' ? o.status === 'delivered' : o.status === 'cancelled' || o.status === 'failed'
+  );
 
   return (
     <ScreenContainer edges={['top']}>
@@ -72,10 +72,10 @@ export const CourierHistoryScreen: React.FC = () => {
           filtered.map((item, idx) => (
             <AnimatedEntrance key={item.id} delay={40 + idx * 40}>
               <OrderItemCard
-                orderNumber={item.id}
-                routeText={item.route}
-                dateText={item.date}
-                priceSyp={item.price}
+                orderNumber={item.id.slice(0, 8)}
+                routeText={`${item.pickupAddress} ← ${item.dropoffAddress}`}
+                dateText={new Date(item.updatedAt).toLocaleDateString('ar-SY')}
+                priceSyp={item.totalPriceSyp}
                 status={item.status}
                 onPress={() =>
                   navigation.navigate(ROUTES.D4_ORDER_DETAILS, { orderId: item.id })
@@ -91,7 +91,7 @@ export const CourierHistoryScreen: React.FC = () => {
 
 const styles = StyleSheet.create({
   scrollContent: {
-    paddingTop: spacing.md,
+    paddingTop: spacing.sm,
     paddingBottom: 112,
     gap: spacing.md,
   },

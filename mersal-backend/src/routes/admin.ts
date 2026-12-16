@@ -68,18 +68,21 @@ router.use(requireAdmin);
 
 router.get('/stats', async (_req, res, next) => {
   try {
-    const [totalUsers, courierStats, orderStats, complaintsCount] = await Promise.all([
-      userRepository.countAll(),
-      courierRepository.countStats(),
-      orderRepository.getAdminStats(),
-      complaintRepository.countAll(),
-    ]);
+    const [totalUsers, courierStats, orderStats, complaintsCount, openComplaints] =
+      await Promise.all([
+        userRepository.countAll(),
+        courierRepository.countStats(),
+        orderRepository.getAdminStats(),
+        complaintRepository.countAll(),
+        complaintRepository.countOpen(),
+      ]);
 
     res.json({
       totalUsers,
       ...courierStats,
       ...orderStats,
       complaintsCount,
+      openComplaints,
     });
   } catch (err) {
     next(err);
@@ -88,7 +91,7 @@ router.get('/stats', async (_req, res, next) => {
 
 router.get('/orders', async (_req, res, next) => {
   try {
-    const orders = await orderRepository.listAll();
+    const orders = await orderRepository.listAllForAdmin();
     res.json({ orders });
   } catch (err) {
     next(err);
@@ -109,9 +112,19 @@ router.patch('/orders/:id/status', async (req, res, next) => {
   }
 });
 
+router.patch('/orders/:id/assign', async (req, res, next) => {
+  try {
+    const { courierId } = z.object({ courierId: z.string().min(1) }).parse(req.body);
+    const order = await orderRepository.adminAssignCourier(String(req.params.id), courierId);
+    res.json({ order });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.get('/couriers', async (_req, res, next) => {
   try {
-    const couriers = await courierRepository.listAll();
+    const couriers = await courierRepository.listAllForAdmin();
     res.json({ couriers });
   } catch (err) {
     next(err);
@@ -127,6 +140,7 @@ router.patch('/couriers/:id', async (req, res, next) => {
         isOnline: z.boolean().optional(),
         // Manual subscription activation until payments exist: extends the expiry by N days.
         extendDays: z.number().int().min(1).max(365).optional(),
+        rejectionReason: z.string().trim().min(2).max(500).optional(),
       })
       .strict()
       .parse(req.body);
@@ -140,7 +154,7 @@ router.patch('/couriers/:id', async (req, res, next) => {
 
 router.get('/users', async (_req, res, next) => {
   try {
-    const users = await userRepository.listAll();
+    const users = await userRepository.listAllForAdmin();
     res.json({ users });
   } catch (err) {
     next(err);
@@ -149,8 +163,28 @@ router.get('/users', async (_req, res, next) => {
 
 router.get('/complaints', async (_req, res, next) => {
   try {
-    const complaints = await complaintRepository.listAll();
+    const complaints = await complaintRepository.listAllForAdmin();
     res.json({ complaints });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/complaints/:id', async (req, res, next) => {
+  try {
+    const { status, adminNote } = z
+      .object({
+        status: z.enum(['open', 'resolved']),
+        adminNote: z.string().trim().max(1000).optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const complaint = await complaintRepository.updateStatus(
+      String(req.params.id),
+      status,
+      adminNote
+    );
+    res.json({ complaint });
   } catch (err) {
     next(err);
   }

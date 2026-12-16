@@ -16,17 +16,24 @@ import {
   FilterChip,
   MersalButton,
   MersalInput,
+  MersalText,
   PhotoSlot,
   ScreenContainer,
   SectionHeader,
   Stepper,
 } from '../../components';
+import { useApp } from '../../hooks';
+import { errorMessage, mersalApi } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
-import { spacing } from '../../theme';
+import { colors, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 
-const VEHICLES = ['دراجة نارية', 'سيارة', 'دراجة هوائية'];
+const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
+  { label: 'دراجة نارية', value: 'motorcycle' },
+  { label: 'سيارة', value: 'car' },
+  { label: 'دراجة هوائية', value: 'bicycle' },
+];
 
 /**
  * D1.2 المعلومات الشخصية + D1.3 نوع المركبة + D1.4 رفع الوثائق + D1.5 المراجعة
@@ -34,20 +41,56 @@ const VEHICLES = ['دراجة نارية', 'سيارة', 'دراجة هوائي�
 export const CourierRegistrationScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
   const insets = useSafeAreaInsets();
+  const { user } = useApp();
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [fullName, setFullName] = useState('أحمد الحموي');
+  const [fullName, setFullName] = useState(user?.name ?? '');
   const [nationalId, setNationalId] = useState('');
-  const [vehicle, setVehicle] = useState(VEHICLES[0]);
+  const [vehicle, setVehicle] = useState<'motorcycle' | 'car' | 'bicycle'>('motorcycle');
   const [plate, setPlate] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | undefined>();
 
-  const handleNext = () => {
-    haptics.light();
-    if (step < 3) {
-      setStep((s) => (s + 1) as 1 | 2 | 3);
-    } else {
+  const handleNext = async () => {
+    setError(undefined);
+    if (step === 1) {
+      if (fullName.trim().length < 2) {
+        setError('يرجى إدخال الاسم الكامل');
+        return;
+      }
+      if (nationalId.trim().length < 5) {
+        setError('يرجى إدخال الرقم الوطني (5 أرقام على الأقل)');
+        return;
+      }
+      haptics.light();
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      if (plate.trim().length < 3) {
+        setError('يرجى إدخال رقم اللوحة');
+        return;
+      }
+      haptics.light();
+      setStep(3);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      await mersalApi.courier.register({
+        fullName: fullName.trim(),
+        nationalId: nationalId.trim(),
+        vehicleType: vehicle,
+        plateNumber: plate.trim(),
+      });
       haptics.success();
       navigation.replace(ROUTES.D1_UNDER_REVIEW);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -56,6 +99,7 @@ export const CourierRegistrationScreen: React.FC = () => {
       <AppHeader
         title="تسجيل المندوب"
         onBackPress={() => {
+          setError(undefined);
           if (step > 1) {
             setStep((s) => (s - 1) as 1 | 2 | 3);
           } else {
@@ -101,10 +145,10 @@ export const CourierRegistrationScreen: React.FC = () => {
               <View style={styles.chips}>
                 {VEHICLES.map((v) => (
                   <FilterChip
-                    key={v}
-                    label={v}
-                    selected={vehicle === v}
-                    onPress={() => setVehicle(v)}
+                    key={v.value}
+                    label={v.label}
+                    selected={vehicle === v.value}
+                    onPress={() => setVehicle(v.value)}
                   />
                 ))}
               </View>
@@ -126,11 +170,18 @@ export const CourierRegistrationScreen: React.FC = () => {
               <DocumentRow title="ميكانيك المركبة" status="missing" />
             </AnimatedEntrance>
           )}
+
+          {error ? (
+            <MersalText variant="caption" color={colors.status.error}>
+              {error}
+            </MersalText>
+          ) : null}
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
           <MersalButton
-            title={step < 3 ? 'التالي' : 'إرسال طلب التسجيل'}
+            title={step < 3 ? 'التالي' : submitting ? 'جاري الإرسال...' : 'إرسال طلب التسجيل'}
+            loading={submitting}
             onPress={handleNext}
           />
         </View>

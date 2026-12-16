@@ -46,6 +46,10 @@ const registerCourierSchema = z.object({
   vehicleType: z.enum(['motorcycle', 'car', 'bicycle']),
   vehicleModel: z.string().trim().min(2).max(60).default('هونداي 150cc'),
   plateNumber: z.string().trim().min(3).max(30),
+  idFrontUrl: z.string().trim().max(500).optional(),
+  idBackUrl: z.string().trim().max(500).optional(),
+  licenseUrl: z.string().trim().max(500).optional(),
+  vehiclePhotoUrl: z.string().trim().max(500).optional(),
 });
 
 router.post('/me/register', async (req: AuthenticatedRequest, res, next) => {

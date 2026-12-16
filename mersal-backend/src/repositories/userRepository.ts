@@ -44,6 +44,17 @@ export const userRepository = {
     return users.map(toUserRecord);
   },
 
+  async listAllForAdmin(): Promise<(UserRecord & { ordersCount: number })[]> {
+    const users = await prisma.user.findMany({
+      include: { _count: { select: { orders: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return users.map((u) => ({
+      ...toUserRecord(u),
+      ordersCount: u._count.orders,
+    }));
+  },
+
   async countAll(): Promise<number> {
     return prisma.user.count();
   },

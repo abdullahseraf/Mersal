@@ -69,6 +69,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(__DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {}),
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...options.headers,
       },
@@ -112,6 +113,8 @@ export interface ServerOrder {
   notes?: string;
   fragile: boolean;
   payer: 'sender' | 'recipient';
+  baseFareSyp?: number;
+  fragileFeeSyp?: number;
   totalPriceSyp: number;
   deliveryCode?: string;
   etaMinutes: number;
@@ -225,6 +228,21 @@ export const mersalApi = {
       apiRequest<{ isFavorite: boolean }>(`/couriers/${id}/favorite`, { method: 'POST' }),
   },
   courier: {
+    register: (body: {
+      fullName: string;
+      nationalId: string;
+      vehicleType: 'motorcycle' | 'car' | 'bicycle';
+      vehicleModel?: string;
+      plateNumber: string;
+      idFrontUrl?: string;
+      idBackUrl?: string;
+      licenseUrl?: string;
+      vehiclePhotoUrl?: string;
+    }) =>
+      apiRequest<{ courier: ServerCourier }>('/couriers/me/register', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
     status: () =>
       apiRequest<{ registrationStatus: 'underReview' | 'approved' | 'rejected'; isOnline: boolean }>(
         '/couriers/me/registration'
@@ -234,6 +252,21 @@ export const mersalApi = {
         method: 'PATCH',
         body: JSON.stringify({ isOnline }),
       }),
+    coverage: (radiusKm: number) =>
+      apiRequest<{ coverageRadiusKm: number }>('/couriers/me/coverage', {
+        method: 'PATCH',
+        body: JSON.stringify({ radiusKm }),
+      }),
+    earnings: () =>
+      apiRequest<{ totalSyp: number; completedCount: number; entries: CourierOrder[] }>(
+        '/couriers/me/earnings'
+      ),
+    subscription: () =>
+      apiRequest<{
+        plan: 'weekly' | 'monthly';
+        state: 'trial' | 'active' | 'expired';
+        expiresAt: string;
+      }>('/couriers/me/subscription'),
     availableOrders: () => apiRequest<{ orders: AvailableOrder[] }>('/orders/available'),
     accept: (id: string) =>
       apiRequest<{ order: CourierOrder }>(`/orders/${id}/accept`, { method: 'POST' }),

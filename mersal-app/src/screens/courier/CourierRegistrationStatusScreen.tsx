@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { View, StyleSheet } from 'react-native';
-import { useNavigation, useRoute } from '@react-navigation/native';
+import { useFocusEffect, useNavigation, useRoute } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
@@ -9,6 +9,7 @@ import {
   RegistrationStatusCard,
   ScreenContainer,
 } from '../../components';
+import { mersalApi } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { spacing } from '../../theme';
@@ -19,7 +20,18 @@ import { spacing } from '../../theme';
 export const CourierRegistrationStatusScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
   const route = useRoute();
-  const isRejected = route.name === ROUTES.D1_REJECTED;
+  const [status, setStatus] = useState<'underReview' | 'rejected' | 'approved'>(
+    route.name === ROUTES.D1_REJECTED ? 'rejected' : 'underReview'
+  );
+
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.courier
+        .status()
+        .then((res) => setStatus(res.registrationStatus))
+        .catch(() => {});
+    }, [])
+  );
 
   return (
     <ScreenContainer edges={['top']}>
@@ -28,7 +40,7 @@ export const CourierRegistrationStatusScreen: React.FC = () => {
       <View style={styles.center}>
         <AnimatedEntrance delay={30}>
           <RegistrationStatusCard
-            state={isRejected ? 'rejected' : 'underReview'}
+            state={status === 'rejected' ? 'rejected' : 'underReview'}
             onActionPress={() => navigation.replace(ROUTES.D1_PERSONAL_INFO)}
           />
         </AnimatedEntrance>
