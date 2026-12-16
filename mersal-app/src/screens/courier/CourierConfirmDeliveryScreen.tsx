@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import {
@@ -11,6 +11,7 @@ import {
   RouteSummary,
   ScreenContainer,
 } from '../../components';
+import { errorMessage, mersalApi, ServerOrder } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, spacing } from '../../theme';
@@ -21,20 +22,44 @@ type Props = NativeStackScreenProps<CourierStackParamList, typeof ROUTES.D3_CONF
 /**
  * D3.5 تأكيد التسليم (الرمز + النقد) + D3.6 إتمام التوصيل
  */
-export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation }) => {
+export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { orderId } = route.params;
+  const [order, setOrder] = useState<ServerOrder | null>(null);
   const [code, setCode] = useState('');
   const [cashCollected, setCashCollected] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const [completed, setCompleted] = useState(false);
 
-  const handleConfirm = () => {
+  useEffect(() => {
+    mersalApi.orders
+      .get(orderId)
+      .then((res) => setOrder(res.order))
+      .catch(() => {});
+  }, [orderId]);
+
+  const amountSyp = order?.totalPriceSyp ?? 25000;
+
+  const handleConfirm = async () => {
     if (code.length !== 6) {
       setError('يرجى إدخال رمز التسليم المكوّن من 6 أرقام');
       return;
     }
+    if (!cashCollected) {
+      setError('يرجى تأكيد تحصيل المبلغ نقداً');
+      return;
+    }
     setError(undefined);
-    haptics.success();
-    setCompleted(true);
+    setSubmitting(true);
+    try {
+      await mersalApi.courier.confirmDelivery(orderId, code);
+      haptics.success();
+      setCompleted(true);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (completed) {
@@ -49,7 +74,7 @@ export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation }) =>
               تم إتمام التوصيل
             </MersalText>
             <MersalText variant="bodyMedium" color={colors.text.secondary} align="center">
-              تم تسجيل استلام مبلغ 25,000 ل.س نقداً وتأكيد الرمز بنجاح.
+              تم تسجيل استلام مبلغ {amountSyp.toLocaleString('en-US')} ل.س نقداً وتأكيد الرمز بنجاح.
             </MersalText>
             <MersalButton
               title="العودة للرئيسية"
@@ -72,12 +97,15 @@ export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation }) =>
         contentContainerStyle={styles.scrollContent}
       >
         <AnimatedEntrance delay={20}>
-          <RouteSummary pickup="المزة، فيلات غربية" dropoff="الميدان، الجزماتية" />
+          <RouteSummary
+            pickup={order?.pickupAddress ?? 'جاري التحميل...'}
+            dropoff={order?.dropoffAddress ?? 'جاري التحميل...'}
+          />
         </AnimatedEntrance>
 
         <AnimatedEntrance delay={70}>
           <CashAndCodeConfirm
-            amountSyp={25000}
+            amountSyp={amountSyp}
             code={code}
             onChangeCode={(val) => {
               setCode(val);
@@ -89,6 +117,12 @@ export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation }) =>
             onConfirm={handleConfirm}
           />
         </AnimatedEntrance>
+
+        {submitting ? (
+          <MersalText variant="caption" color={colors.text.secondary} align="center">
+            جاري تأكيد التسليم...
+          </MersalText>
+        ) : null}
       </ScrollView>
     </ScreenContainer>
   );
@@ -103,23 +137,29 @@ const styles = StyleSheet.create({
   completedCenter: {
     flex: 1,
     justifyContent: 'center',
+    alignItems: 'center',
+    padding: spacing.xl,
   },
   completedBox: {
+    width: '100%',
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.xl,
+    padding: spacing.xl,
     alignItems: 'center',
     gap: spacing.md,
-    paddingHorizontal: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
   },
   checkCircle: {
-    width: 72,
-    height: 72,
+    width: 68,
+    height: 68,
     borderRadius: radius.full,
     backgroundColor: colors.action.primary,
     alignItems: 'center',
     justifyContent: 'center',
-    marginBottom: spacing.xs,
   },
   backHomeBtn: {
     width: '100%',
-    marginTop: spacing.md,
+    marginTop: spacing.sm,
   },
 });

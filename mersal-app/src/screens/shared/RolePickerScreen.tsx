@@ -16,7 +16,7 @@ export const RolePickerScreen: React.FC = () => {
   const [selected, setSelected] = useState<UserRole>('customer');
 
   const handleContinue = () => {
-    signIn({
+    void signIn('', {
       id: 'demo-user-1',
       name: selected === 'customer' ? 'أحمد' : 'أحمد الحموي',
       phone: '+963944123456',

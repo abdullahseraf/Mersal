@@ -1,0 +1,47 @@
+databases:
+  - name: mersal-db
+    databaseName: mersal
+    user: mersal
+    plan: free
+
+services:
+  - type: web
+    name: mersal-backend
+    runtime: docker
+    rootDir: mersal-backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: PORT
+        value: "4000"
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: "1"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: mersal-db
+          property: connectionString
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@mersal.sy
+      - key: ADMIN_PASSWORD_HASH
+        sync: false
+      - key: CORS_ORIGINS
+        sync: false
+      - key: SMS_PROVIDER
+        value: console
+      - key: ALLOW_CONSOLE_SMS
+        value: "true"
+
+  - type: web
+    name: mersal-admin
+    runtime: static
+    rootDir: mersal-admin
+    buildCommand: npm ci && npm run build
+    staticPublishPath: ./dist
+    envVars:
+      - key: VITE_API_URL
+        sync: false

@@ -12,6 +12,7 @@ import courierRoutes from './routes/couriers';
 import notificationRoutes from './routes/notifications';
 import supportRoutes from './routes/support';
 import adminRoutes from './routes/admin';
+import eventsRoutes from './routes/events';
 import { errorHandler } from './middleware/error';
 
 export interface AppOptions {
@@ -57,6 +58,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/notifications', notificationRoutes);
   app.use('/api/v1/support', supportRoutes);
   app.use('/api/v1/admin', adminRoutes);
+  app.use('/api/v1/events', eventsRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint not found' });

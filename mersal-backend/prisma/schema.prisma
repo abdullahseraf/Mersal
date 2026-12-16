@@ -85,6 +85,13 @@ model CourierProfile {
   isOnline              Boolean                   @default(false) @map("is_online")
   coverageRadiusKm      Float                     @default(5) @map("coverage_radius_km")
   registrationStatus    CourierRegistrationStatus @default(underReview) @map("registration_status")
+  nationalId            String?                   @map("national_id")
+  idFrontUrl            String?                   @map("id_front_url")
+  idBackUrl             String?                   @map("id_back_url")
+  licenseUrl            String?                   @map("license_url")
+  vehiclePhotoUrl       String?                   @map("vehicle_photo_url")
+  rejectionReason       String?                   @map("rejection_reason")
+  reviewedAt            DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
   subscriptionPlan      SubscriptionPlan          @default(monthly) @map("subscription_plan")
   subscriptionState     SubscriptionState         @default(trial) @map("subscription_state")
   subscriptionExpiresAt DateTime                  @map("subscription_expires_at") @db.Timestamptz(3)
@@ -156,6 +163,11 @@ enum NotificationType {
   document
 }
 
+enum ComplaintStatus {
+  open
+  resolved
+}
+
 model Notification {
   id        String           @id
   userId    String           @map("user_id")
@@ -172,15 +184,19 @@ model Notification {
 }
 
 model Complaint {
-  id        String   @id
-  userId    String   @map("user_id")
-  category  String
-  message   String
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  id         String          @id
+  userId     String          @map("user_id")
+  category   String
+  message    String
+  status     ComplaintStatus @default(open)
+  adminNote  String?         @map("admin_note")
+  resolvedAt DateTime?       @map("resolved_at") @db.Timestamptz(3)
+  createdAt  DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt(sort: Desc)])
   @@map("complaints")
 }
 

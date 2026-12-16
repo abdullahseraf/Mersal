@@ -55,29 +55,64 @@ export interface AdminStats {
   deliveredCount: number;
   totalRevenueSyp: number;
   complaintsCount: number;
+  openComplaints: number;
 }
 
 export interface AdminOrder {
   id: string;
+  customerId: string;
+  courierId?: string;
+  customerName?: string;
+  customerPhone?: string;
+  courierName?: string;
+  courierPhone?: string;
+  courierPlate?: string;
   pickupAddress: string;
   dropoffAddress: string;
   recipientName: string;
+  recipientPhone: string;
   itemType: string;
+  itemSize: 'small' | 'medium' | 'large';
+  notes?: string;
+  fragile: boolean;
+  payer: 'sender' | 'recipient';
+  baseFareSyp: number;
+  fragileFeeSyp: number;
   totalPriceSyp: number;
   status: string;
   deliveryCode: string;
+  etaMinutes: number;
+  rating?: number;
+  ratingReasons?: string[];
+  cancelReason?: string;
+  issueReport?: string;
   createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminCourier {
   id: string;
+  userId: string;
   name: string;
+  userName?: string;
+  userPhone?: string;
+  nationalId?: string;
+  idFrontUrl?: string;
+  idBackUrl?: string;
+  licenseUrl?: string;
+  vehiclePhotoUrl?: string;
+  rejectionReason?: string;
+  reviewedAt?: string;
   rating: number;
+  ratingCount: number;
   completedDeliveries: number;
-  vehicleType: string;
+  vehicleType: 'motorcycle' | 'car' | 'bicycle';
+  vehicleModel: string;
   plateNumber: string;
+  coverageRadiusKm: number;
   isOnline: boolean;
   registrationStatus: 'underReview' | 'approved' | 'rejected';
+  subscriptionPlan: 'weekly' | 'monthly';
   subscriptionState: 'trial' | 'active' | 'expired';
   subscriptionExpiresAt: string;
 }
@@ -87,13 +122,20 @@ export interface AdminUser {
   name: string;
   phone: string;
   role: 'customer' | 'courier';
+  ordersCount?: number;
   createdAt: string;
 }
 
 export interface AdminComplaint {
   id: string;
+  userId: string;
+  userName?: string;
+  userPhone?: string;
   category: string;
   message: string;
+  status: 'open' | 'resolved';
+  adminNote?: string;
+  resolvedAt?: string;
   createdAt: string;
 }
 
@@ -113,11 +155,17 @@ export const adminApi = {
       method: 'PATCH',
       body: JSON.stringify({ status }),
     }),
+  assignOrder: (id: string, courierId: string) =>
+    request<{ order: AdminOrder }>(`/orders/${id}/assign`, {
+      method: 'PATCH',
+      body: JSON.stringify({ courierId }),
+    }),
   couriers: () => request<{ couriers: AdminCourier[] }>('/couriers'),
   updateCourier: (
     id: string,
     patch: Partial<Pick<AdminCourier, 'registrationStatus' | 'subscriptionState' | 'isOnline'>> & {
       extendDays?: number;
+      rejectionReason?: string;
     }
   ) =>
     request<{ courier: AdminCourier }>(`/couriers/${id}`, {
@@ -126,4 +174,9 @@ export const adminApi = {
     }),
   users: () => request<{ users: AdminUser[] }>('/users'),
   complaints: () => request<{ complaints: AdminComplaint[] }>('/complaints'),
+  updateComplaint: (id: string, status: 'open' | 'resolved', adminNote?: string) =>
+    request<{ complaint: AdminComplaint }>(`/complaints/${id}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ status, ...(adminNote !== undefined ? { adminNote } : {}) }),
+    }),
 };

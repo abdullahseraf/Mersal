@@ -3,6 +3,7 @@ import { prisma } from '../db/prisma';
 import { newId } from '../lib/ids';
 import { HttpError } from '../middleware/error';
 import { ACTIVE_STATUSES, canTransition, isTerminal } from '../services/orderStateMachine';
+import { realtimeBus } from '../services/realtime';
 import {
   CourierProfileRecord,
   OrderPayer,
@@ -80,6 +81,34 @@ export const orderRepository = {
     return rows.map(toOrderRecord);
   },
 
+  async listAllForAdmin() {
+    const rows = await prisma.order.findMany({
+      include: {
+        customer: { select: { name: true, phone: true } },
+        courier: {
+          select: {
+            id: true,
+            name: true,
+            plateNumber: true,
+            user: { select: { phone: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((o) => ({
+      ...toOrderRecord(o),
+      ...(o.customer ? { customerName: o.customer.name, customerPhone: o.customer.phone } : {}),
+      ...(o.courier
+        ? {
+            courierName: o.courier.name,
+            courierPlate: o.courier.plateNumber,
+            courierPhone: o.courier.user.phone,
+          }
+        : {}),
+    }));
+  },
+
   async getAdminStats(): Promise<{
     totalOrders: number;
     activeOrders: number;
@@ -105,7 +134,7 @@ export const orderRepository = {
   },
 
   async createOrder(customerId: string, input: CreateOrderInput): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const order = await prisma.$transaction(async (tx) => {
       const activeCount = await tx.order.count({
         where: {
           customerId,
@@ -143,6 +172,8 @@ export const orderRepository = {
       });
       return toOrderRecord(created);
     });
+    realtimeBus.emitOrder('order:created', order);
+    return order;
   },
 
   /**
@@ -151,7 +182,7 @@ export const orderRepository = {
    * guarantees only one courier can transition an order from `searching` -> `accepted`.
    */
   async acceptOrder(orderId: string, courier: CourierProfileRecord): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const order = await prisma.$transaction(async (tx) => {
       const existing = await tx.order.findUnique({ where: { id: orderId } });
       if (!existing || existing.status !== 'searching' || existing.courierId) {
         throw new HttpError(409, 'الطلب لم يعد متاحاً');
@@ -192,6 +223,8 @@ export const orderRepository = {
       const updated = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(updated);
     });
+    realtimeBus.emitOrder('order:updated', order);
+    return order;
   },
 
   async updateCourierStatus(
@@ -199,7 +232,7 @@ export const orderRepository = {
     userId: string,
     nextStatus: 'picked_up' | 'in_transit' | 'failed'
   ): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const updatedOrder = await prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { userId } });
       const order = await tx.order.findUnique({ where: { id: orderId } });
 
@@ -226,10 +259,12 @@ export const orderRepository = {
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(fresh);
     });
+    realtimeBus.emitOrder('order:updated', updatedOrder);
+    return updatedOrder;
   },
 
   async cancelOrder(orderId: string, userId: string, reason: string): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const cancelledOrder = await prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { userId } });
       const order = await tx.order.findUnique({ where: { id: orderId } });
 
@@ -256,10 +291,12 @@ export const orderRepository = {
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(fresh);
     });
+    realtimeBus.emitOrder('order:updated', cancelledOrder);
+    return cancelledOrder;
   },
 
   async confirmDelivery(orderId: string, userId: string, code: string): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { userId } });
       const order = await tx.order.findUnique({ where: { id: orderId } });
 
@@ -285,7 +322,7 @@ export const orderRepository = {
           where: { id: orderId, deliveryCodeAttempts: { lt: MAX_CODE_ATTEMPTS } },
           data: { deliveryCodeAttempts: { increment: 1 } },
         });
-        throw new HttpError(400, 'رمز التسليم غير صحيح');
+        return null; // commit the attempt counter
       }
 
       const delivered = await tx.order.updateMany({
@@ -304,6 +341,9 @@ export const orderRepository = {
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(fresh);
     });
+    if (!result) throw new HttpError(400, 'رمز التسليم غير صحيح');
+    realtimeBus.emitOrder('order:updated', result);
+    return result;
   },
 
   async rateOrder(
@@ -312,7 +352,7 @@ export const orderRepository = {
     rating: number,
     reasons?: string[]
   ): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const ratedOrder = await prisma.$transaction(async (tx) => {
       const courier = await tx.courierProfile.findUnique({ where: { userId } });
       const order = await tx.order.findUnique({ where: { id: orderId } });
 
@@ -358,6 +398,8 @@ export const orderRepository = {
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
       return toOrderRecord(fresh);
     });
+    realtimeBus.emitOrder('order:updated', ratedOrder);
+    return ratedOrder;
   },
 
   async reportIssue(
@@ -388,7 +430,7 @@ export const orderRepository = {
     orderId: string,
     status: Exclude<OrderStatus, 'searching' | 'delivered'>
   ): Promise<OrderRecord> {
-    return prisma.$transaction(async (tx) => {
+    const updatedOrder = await prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new HttpError(404, 'الطلب غير موجود');
 
@@ -404,5 +446,40 @@ export const orderRepository = {
       });
       return toOrderRecord(updated);
     });
+    realtimeBus.emitOrder('order:updated', updatedOrder);
+    return updatedOrder;
+  },
+
+  async adminAssignCourier(orderId: string, courierId: string): Promise<OrderRecord> {
+    const updatedOrder = await prisma.$transaction(async (tx) => {
+      const courier = await tx.courierProfile.findUnique({ where: { id: courierId } });
+      if (!courier || courier.registrationStatus !== 'approved') {
+        throw new HttpError(400, 'المندوب غير معتمد أو غير موجود');
+      }
+
+      const claimed = await tx.order.updateMany({
+        where: { id: orderId, status: 'searching', courierId: null },
+        data: { courierId: courier.id, status: 'accepted' },
+      });
+      if (claimed.count === 0) {
+        throw new HttpError(409, 'لا يمكن تعيين مندوب لهذا الطلب في حالته الحالية');
+      }
+
+      const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      if (fresh.customerId) {
+        await tx.notification.create({
+          data: {
+            id: newId('notif'),
+            userId: fresh.customerId,
+            type: 'order',
+            title: 'تم تعيين مندوب لطلبك',
+            body: `المندوب ${courier.name} في طريقه لاستلام طلبك.`,
+          },
+        });
+      }
+      return toOrderRecord(fresh);
+    });
+    realtimeBus.emitOrder('order:updated', updatedOrder);
+    return updatedOrder;
   },
 };

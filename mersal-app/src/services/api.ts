@@ -69,6 +69,7 @@ export async function apiRequest<T>(path: string, options: RequestInit = {}): Pr
       headers: {
         'Content-Type': 'application/json',
         Accept: 'application/json',
+        ...(__DEV__ ? { 'bypass-tunnel-reminder': 'true' } : {}),
         ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
         ...options.headers,
       },
@@ -112,6 +113,8 @@ export interface ServerOrder {
   notes?: string;
   fragile: boolean;
   payer: 'sender' | 'recipient';
+  baseFareSyp?: number;
+  fragileFeeSyp?: number;
   totalPriceSyp: number;
   deliveryCode?: string;
   etaMinutes: number;
@@ -132,6 +135,11 @@ export interface ServerCourier {
   isOnline: boolean;
   plateNumber?: string;
 }
+
+/** Courier view of an assigned order: the server never sends the delivery code. */
+export type CourierOrder = Omit<ServerOrder, 'deliveryCode'>;
+/** Unassigned order: no recipient identity until accepted. */
+export type AvailableOrder = Omit<CourierOrder, 'recipientName' | 'recipientPhone'>;
 
 export interface ServerAddress extends SavedAddress {
   userId?: string;
@@ -218,6 +226,60 @@ export const mersalApi = {
     favorites: () => apiRequest<{ couriers: ServerCourier[] }>('/couriers/favorites'),
     toggleFavorite: (id: string) =>
       apiRequest<{ isFavorite: boolean }>(`/couriers/${id}/favorite`, { method: 'POST' }),
+  },
+  courier: {
+    register: (body: {
+      fullName: string;
+      nationalId: string;
+      vehicleType: 'motorcycle' | 'car' | 'bicycle';
+      vehicleModel?: string;
+      plateNumber: string;
+      idFrontUrl?: string;
+      idBackUrl?: string;
+      licenseUrl?: string;
+      vehiclePhotoUrl?: string;
+    }) =>
+      apiRequest<{ courier: ServerCourier }>('/couriers/me/register', {
+        method: 'POST',
+        body: JSON.stringify(body),
+      }),
+    status: () =>
+      apiRequest<{ registrationStatus: 'underReview' | 'approved' | 'rejected'; isOnline: boolean }>(
+        '/couriers/me/registration'
+      ),
+    setOnline: (isOnline: boolean) =>
+      apiRequest<{ isOnline: boolean }>('/couriers/me/online', {
+        method: 'PATCH',
+        body: JSON.stringify({ isOnline }),
+      }),
+    coverage: (radiusKm: number) =>
+      apiRequest<{ coverageRadiusKm: number }>('/couriers/me/coverage', {
+        method: 'PATCH',
+        body: JSON.stringify({ radiusKm }),
+      }),
+    earnings: () =>
+      apiRequest<{ totalSyp: number; completedCount: number; entries: CourierOrder[] }>(
+        '/couriers/me/earnings'
+      ),
+    subscription: () =>
+      apiRequest<{
+        plan: 'weekly' | 'monthly';
+        state: 'trial' | 'active' | 'expired';
+        expiresAt: string;
+      }>('/couriers/me/subscription'),
+    availableOrders: () => apiRequest<{ orders: AvailableOrder[] }>('/orders/available'),
+    accept: (id: string) =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/accept`, { method: 'POST' }),
+    updateStatus: (id: string, status: 'picked_up' | 'in_transit' | 'failed') =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/status`, {
+        method: 'PATCH',
+        body: JSON.stringify({ status }),
+      }),
+    confirmDelivery: (id: string, code: string) =>
+      apiRequest<{ order: CourierOrder }>(`/orders/${id}/confirm-delivery`, {
+        method: 'POST',
+        body: JSON.stringify({ code, cashCollected: true }),
+      }),
   },
   notifications: {
     list: () => apiRequest<{ notifications: unknown[] }>('/notifications'),

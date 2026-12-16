@@ -4,9 +4,13 @@ import {
   Package,
   Truck,
   Users,
+  MessageSquareWarning,
   RefreshCw,
   LogOut,
   ShieldCheck,
+  Eye,
+  X,
+  FileCheck2,
 } from 'lucide-react';
 import {
   adminApi,
@@ -20,7 +24,7 @@ import {
   setStoredToken,
 } from './api';
 
-type Section = 'overview' | 'orders' | 'couriers' | 'users';
+type Section = 'overview' | 'orders' | 'couriers' | 'complaints' | 'users';
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   searching: { label: 'قيد البحث', cls: 'badge-info' },
@@ -38,12 +42,27 @@ const SUBSCRIPTION_LABELS: Record<string, { label: string; cls: string }> = {
   expired: { label: 'منتهٍ', cls: 'badge-error' },
 };
 
+const VEHICLE_LABELS: Record<string, string> = {
+  motorcycle: 'دراجة نارية',
+  car: 'سيارة',
+  bicycle: 'دراجة هوائية',
+};
+
+const SIZE_LABELS: Record<string, string> = {
+  small: 'صغير',
+  medium: 'متوسط',
+  large: 'كبير',
+};
+
 const PAGE_SIZE = 20;
 const TERMINAL = ['delivered', 'cancelled', 'failed'];
 
-function formatDate(iso: string): string {
+function formatDate(iso?: string): string {
+  if (!iso) return '—';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleDateString('ar-SY');
+  return Number.isNaN(d.getTime())
+    ? '—'
+    : d.toLocaleString('ar-SY', { dateStyle: 'short', timeStyle: 'short' });
 }
 
 interface Notice {
@@ -87,10 +106,21 @@ export const App: React.FC = () => {
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [complaints, setComplaints] = useState<AdminComplaint[]>([]);
   const [loading, setLoading] = useState(false);
+  const [autoRefresh, setAutoRefresh] = useState(true);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [page, setPage] = useState(1);
+
+  const [orderFilter, setOrderFilter] = useState<string>('all');
+  const [courierFilter, setCourierFilter] = useState<string>('all');
+  const [complaintFilter, setComplaintFilter] = useState<'all' | 'open' | 'resolved'>('all');
+
+  const [selectedCourier, setSelectedCourier] = useState<AdminCourier | null>(null);
+  const [rejectionReason, setRejectionReason] = useState('');
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
+  const [assignCourierId, setAssignCourierId] = useState('');
+  const [complaintNotes, setComplaintNotes] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!notice) return;
@@ -104,7 +134,6 @@ export const App: React.FC = () => {
     setPage(1);
   };
 
-  // Only an expired/invalid session logs the admin out; other failures show a message.
   const handleApiError = (err: unknown) => {
     if (err instanceof ApiError && err.status === 401) {
       setStoredToken(null);
@@ -113,6 +142,34 @@ export const App: React.FC = () => {
       return;
     }
     setNotice({ type: 'error', text: err instanceof Error ? err.message : 'حدث خطأ غير متوقع' });
+  };
+
+  const loadAll = async (silent = false) => {
+    if (!silent) setLoading(true);
+    try {
+      const [s, o, c, u, cmp] = await Promise.all([
+        adminApi.stats(),
+        adminApi.orders(),
+        adminApi.couriers(),
+        adminApi.users(),
+        adminApi.complaints(),
+      ]);
+      setStats(s);
+      setOrders(o.orders);
+      setCouriers(c.couriers);
+      setUsers(u.users);
+      setComplaints(cmp.complaints);
+      if (selectedCourier) {
+        setSelectedCourier(c.couriers.find((x) => x.id === selectedCourier.id) ?? null);
+      }
+      if (selectedOrder) {
+        setSelectedOrder(o.orders.find((x) => x.id === selectedOrder.id) ?? null);
+      }
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      if (!silent) setLoading(false);
+    }
   };
 
   const runAction = async (key: string, action: () => Promise<unknown>, success: string) => {
@@ -132,33 +189,19 @@ export const App: React.FC = () => {
   const matches = (q: string, ...fields: (string | number | undefined)[]) =>
     !q.trim() || fields.some((f) => String(f ?? '').toLowerCase().includes(q.trim().toLowerCase()));
 
-  const loadAll = async () => {
-    setLoading(true);
-    try {
-      const [s, o, c, u, cmp] = await Promise.all([
-        adminApi.stats(),
-        adminApi.orders(),
-        adminApi.couriers(),
-        adminApi.users(),
-        adminApi.complaints(),
-      ]);
-      setStats(s);
-      setOrders(o.orders);
-      setCouriers(c.couriers);
-      setUsers(u.users);
-      setComplaints(cmp.complaints);
-    } catch (err) {
-      handleApiError(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
   useEffect(() => {
     if (authenticated) {
       loadAll();
     }
   }, [authenticated]);
+
+  useEffect(() => {
+    if (!authenticated || !autoRefresh) return;
+    const id = setInterval(() => {
+      loadAll(true);
+    }, 15000);
+    return () => clearInterval(id);
+  }, [authenticated, autoRefresh]);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -228,6 +271,10 @@ export const App: React.FC = () => {
     );
   }
 
+  const approvedCouriers = couriers.filter((c) => c.registrationStatus === 'approved');
+  const pendingCouriersList = couriers.filter((c) => c.registrationStatus === 'underReview');
+  const reportedOrders = orders.filter((o) => Boolean(o.issueReport));
+
   return (
     <div className="layout">
       <aside className="sidebar">
@@ -235,7 +282,7 @@ export const App: React.FC = () => {
           <div className="brand-badge">م</div>
           <div>
             <h3>مرسال Admin</h3>
-            <span style={{ fontSize: 12, color: 'var(--lime)' }}>تحكم كامل بالتطبيق</span>
+            <span style={{ fontSize: 12, color: 'var(--lime)' }}>مركز التحكم والمراجعة</span>
           </div>
         </div>
 
@@ -259,14 +306,21 @@ export const App: React.FC = () => {
             onClick={() => changeSection('couriers')}
           >
             <Truck size={18} />
-            المندوبون ({couriers.length})
+            المندوبون والوثائق ({couriers.length})
+          </button>
+          <button
+            className={`nav-item ${section === 'complaints' ? 'active' : ''}`}
+            onClick={() => changeSection('complaints')}
+          >
+            <MessageSquareWarning size={18} />
+            الشكاوى والبلاغات ({(stats?.openComplaints ?? 0) + reportedOrders.length})
           </button>
           <button
             className={`nav-item ${section === 'users' ? 'active' : ''}`}
             onClick={() => changeSection('users')}
           >
             <Users size={18} />
-            المستخدمون والشكاوى
+            المستخدمون ({users.length})
           </button>
         </nav>
 
@@ -282,15 +336,25 @@ export const App: React.FC = () => {
             {section === 'overview'
               ? 'نظرة عامة على النظام'
               : section === 'orders'
-                ? 'إدارة الطلبات'
+                ? 'إدارة الطلبات والتعيين'
                 : section === 'couriers'
-                  ? 'إدارة المندوبين والاشتراكات'
-                  : 'المستخدمون والشكاوى'}
+                  ? 'مراجعة الوثائق والمندوبون والاشتراكات'
+                  : section === 'complaints'
+                    ? 'مركز الشكاوى وبلاغات الطلبات'
+                    : 'المستخدمون المسجلون'}
           </h2>
-          <button className="btn-outline" onClick={loadAll} disabled={loading}>
-            <RefreshCw size={15} />
-            {loading ? 'جاري التحديث...' : 'تحديث البيانات'}
-          </button>
+          <div className="actions-row">
+            <button
+              className={`filter-chip ${autoRefresh ? 'active' : ''}`}
+              onClick={() => setAutoRefresh((v) => !v)}
+            >
+              {autoRefresh ? 'تحديث تلقائي: مفعّل (15ث)' : 'تحديث تلقائي: متوقف'}
+            </button>
+            <button className="btn-outline" onClick={() => loadAll()} disabled={loading}>
+              <RefreshCw size={15} />
+              {loading ? 'جاري التحديث...' : 'تحديث الآن'}
+            </button>
+          </div>
         </div>
 
         {notice && (
@@ -300,16 +364,18 @@ export const App: React.FC = () => {
         )}
 
         {section !== 'overview' && (
-          <input
-            className="input"
-            style={{ marginBottom: 12, maxWidth: 360 }}
-            placeholder="بحث..."
-            value={query}
-            onChange={(e) => {
-              setQuery(e.target.value);
-              setPage(1);
-            }}
-          />
+          <div className="toolbar-row">
+            <input
+              className="input"
+              style={{ maxWidth: 340, flex: 1 }}
+              placeholder="بحث بالاسم، الرقم، الهاتف، العنوان..."
+              value={query}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setPage(1);
+              }}
+            />
+          </div>
         )}
 
         {section === 'overview' && stats && (
@@ -322,9 +388,15 @@ export const App: React.FC = () => {
                 </span>
               </div>
               <div className="stat-card">
-                <span className="stat-label">طلبات مندوبين بانتظار المراجعة</span>
-                <span className="stat-value" style={{ color: 'var(--warning, #f5a524)' }}>
+                <span className="stat-label">وثائق بانتظار المراجعة</span>
+                <span className="stat-value" style={{ color: 'var(--warning)' }}>
                   {stats.pendingCouriers}
+                </span>
+              </div>
+              <div className="stat-card">
+                <span className="stat-label">شكاوى مفتوحة</span>
+                <span className="stat-value" style={{ color: 'var(--error)' }}>
+                  {stats.openComplaints}
                 </span>
               </div>
               <div className="stat-card">
@@ -345,6 +417,47 @@ export const App: React.FC = () => {
               </div>
             </div>
 
+            {pendingCouriersList.length > 0 && (
+              <div className="panel">
+                <h3>مندوبون بانتظار مراجعة الوثائق ({pendingCouriersList.length})</h3>
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الاسم</th>
+                      <th>الرقم الوطني</th>
+                      <th>المركبة واللوحة</th>
+                      <th>الهاتف</th>
+                      <th>مراجعة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingCouriersList.map((c) => (
+                      <tr key={c.id}>
+                        <td>{c.name}</td>
+                        <td>{c.nationalId ?? 'غير مرفق'}</td>
+                        <td>
+                          {VEHICLE_LABELS[c.vehicleType] ?? c.vehicleType} · {c.plateNumber}
+                        </td>
+                        <td dir="ltr">{c.userPhone ?? '—'}</td>
+                        <td>
+                          <button
+                            className="btn-outline"
+                            onClick={() => {
+                              setRejectionReason(c.rejectionReason ?? '');
+                              setSelectedCourier(c);
+                            }}
+                          >
+                            <FileCheck2 size={15} />
+                            مراجعة الوثائق
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             <div className="panel">
               <h3>آخر الطلبات</h3>
               <table>
@@ -352,9 +465,10 @@ export const App: React.FC = () => {
                   <tr>
                     <th>رقم الطلب</th>
                     <th>المسار</th>
-                    <th>المستلم</th>
+                    <th>العميل / المستلم</th>
                     <th>السعر</th>
                     <th>الحالة</th>
+                    <th>تفاصيل</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -362,14 +476,26 @@ export const App: React.FC = () => {
                     const st = STATUS_LABELS[o.status] ?? { label: o.status, cls: 'badge-info' };
                     return (
                       <tr key={o.id}>
-                        <td>#{o.id}</td>
+                        <td>#{o.id.slice(0, 12)}</td>
                         <td>
                           {o.pickupAddress} ← {o.dropoffAddress}
                         </td>
-                        <td>{o.recipientName}</td>
+                        <td>{o.customerName ?? o.recipientName}</td>
                         <td>{o.totalPriceSyp.toLocaleString('en-US')} ل.س</td>
                         <td>
                           <span className={`badge ${st.cls}`}>{st.label}</span>
+                        </td>
+                        <td>
+                          <button
+                            className="btn-outline"
+                            onClick={() => {
+                              setAssignCourierId(approvedCouriers[0]?.id ?? '');
+                              setSelectedOrder(o);
+                            }}
+                          >
+                            <Eye size={14} />
+                            عرض
+                          </button>
                         </td>
                       </tr>
                     );
@@ -381,18 +507,56 @@ export const App: React.FC = () => {
         )}
 
         {section === 'orders' && (() => {
-          const list = orders.filter((o) =>
-            matches(query, o.id, o.pickupAddress, o.dropoffAddress, o.recipientName, o.itemType)
+          const list = orders.filter(
+            (o) =>
+              (orderFilter === 'all' || o.status === orderFilter) &&
+              matches(
+                query,
+                o.id,
+                o.pickupAddress,
+                o.dropoffAddress,
+                o.recipientName,
+                o.recipientPhone,
+                o.customerName,
+                o.customerPhone,
+                o.courierName,
+                o.itemType
+              )
           );
           const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
           return (
             <div className="panel">
+              <div className="filter-row" style={{ marginBottom: 14 }}>
+                {[
+                  { key: 'all', label: 'الكل' },
+                  { key: 'searching', label: 'قيد البحث' },
+                  { key: 'accepted', label: 'مقبول' },
+                  { key: 'picked_up', label: 'تم الاستلام' },
+                  { key: 'in_transit', label: 'في الطريق' },
+                  { key: 'delivered', label: 'تم التسليم' },
+                  { key: 'cancelled', label: 'ملغي' },
+                  { key: 'failed', label: 'تعذّر' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    className={`filter-chip ${orderFilter === f.key ? 'active' : ''}`}
+                    onClick={() => {
+                      setOrderFilter(f.key);
+                      setPage(1);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
               <table>
                 <thead>
                   <tr>
                     <th>الرقم</th>
                     <th>المسار</th>
-                    <th>الغرض</th>
+                    <th>العميل / المستلم</th>
+                    <th>المندوب</th>
                     <th>رمز التسليم</th>
                     <th>السعر</th>
                     <th>الحالة</th>
@@ -405,19 +569,35 @@ export const App: React.FC = () => {
                     const open = !TERMINAL.includes(o.status);
                     return (
                       <tr key={o.id}>
-                        <td>#{o.id}</td>
+                        <td>#{o.id.slice(0, 12)}</td>
                         <td>
                           {o.pickupAddress} ← {o.dropoffAddress}
                         </td>
-                        <td>{o.itemType}</td>
+                        <td>
+                          <div>{o.customerName ?? '—'}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                            المستلم: {o.recipientName}
+                          </div>
+                        </td>
+                        <td>{o.courierName ?? 'لم يُعيّن'}</td>
                         <td style={{ color: 'var(--lime)', fontWeight: 700 }}>{o.deliveryCode}</td>
                         <td>{o.totalPriceSyp.toLocaleString('en-US')} ل.س</td>
                         <td>
                           <span className={`badge ${st.cls}`}>{st.label}</span>
                         </td>
                         <td>
-                          {open ? (
-                            <div className="actions-row">
+                          <div className="actions-row">
+                            <button
+                              className="btn-outline"
+                              onClick={() => {
+                                setAssignCourierId(approvedCouriers[0]?.id ?? '');
+                                setSelectedOrder(o);
+                              }}
+                            >
+                              <Eye size={14} />
+                              تفاصيل
+                            </button>
+                            {open && (
                               <button
                                 className="btn-outline btn-danger"
                                 disabled={busy !== null}
@@ -432,26 +612,8 @@ export const App: React.FC = () => {
                               >
                                 إلغاء
                               </button>
-                              {o.status !== 'searching' && (
-                                <button
-                                  className="btn-outline"
-                                  disabled={busy !== null}
-                                  onClick={() => {
-                                    if (!window.confirm(`تسجيل تعذّر التسليم للطلب #${o.id}؟`)) return;
-                                    runAction(
-                                      `o-${o.id}`,
-                                      () => adminApi.updateOrderStatus(o.id, 'failed'),
-                                      'تم تسجيل تعذّر التسليم'
-                                    );
-                                  }}
-                                >
-                                  تعذّر التسليم
-                                </button>
-                              )}
-                            </div>
-                          ) : (
-                            <span style={{ color: 'var(--text-secondary)' }}>—</span>
-                          )}
+                            )}
+                          </div>
                         </td>
                       </tr>
                     );
@@ -467,16 +629,48 @@ export const App: React.FC = () => {
         })()}
 
         {section === 'couriers' && (() => {
-          const list = couriers.filter((c) => matches(query, c.name, c.plateNumber, c.vehicleType));
+          const list = couriers.filter((c) => {
+            const filterOk =
+              courierFilter === 'all' ||
+              (courierFilter === 'expired'
+                ? c.subscriptionState === 'expired'
+                : c.registrationStatus === courierFilter);
+            return (
+              filterOk &&
+              matches(query, c.name, c.plateNumber, c.vehicleType, c.nationalId, c.userPhone)
+            );
+          });
           const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
           return (
             <div className="panel">
+              <div className="filter-row" style={{ marginBottom: 14 }}>
+                {[
+                  { key: 'all', label: 'الكل' },
+                  { key: 'underReview', label: `بانتظار المراجعة (${pendingCouriersList.length})` },
+                  { key: 'approved', label: 'معتمد' },
+                  { key: 'rejected', label: 'مرفوض' },
+                  { key: 'expired', label: 'اشتراك منتهٍ' },
+                ].map((f) => (
+                  <button
+                    key={f.key}
+                    className={`filter-chip ${courierFilter === f.key ? 'active' : ''}`}
+                    onClick={() => {
+                      setCourierFilter(f.key);
+                      setPage(1);
+                    }}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
               <table>
                 <thead>
                   <tr>
                     <th>المندوب</th>
-                    <th>اللوحة</th>
-                    <th>التقييم</th>
+                    <th>الرقم الوطني</th>
+                    <th>المركبة واللوحة</th>
+                    <th>التقييم / التوصيلات</th>
                     <th>الحالة</th>
                     <th>الاعتماد</th>
                     <th>الاشتراك</th>
@@ -490,11 +684,27 @@ export const App: React.FC = () => {
                       cls: 'badge-info',
                     };
                     const approved = c.registrationStatus === 'approved';
+                    const hasDocs = Boolean(
+                      c.idFrontUrl || c.idBackUrl || c.licenseUrl || c.vehiclePhotoUrl
+                    );
                     return (
                       <tr key={c.id}>
-                        <td>{c.name}</td>
-                        <td>{c.plateNumber}</td>
-                        <td>★ {c.rating}</td>
+                        <td>
+                          <div>{c.name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} dir="ltr">
+                            {c.userPhone ?? '—'}
+                          </div>
+                        </td>
+                        <td>{c.nationalId ?? '—'}</td>
+                        <td>
+                          <div>{VEHICLE_LABELS[c.vehicleType] ?? c.vehicleType}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                            {c.plateNumber}
+                          </div>
+                        </td>
+                        <td>
+                          ★ {c.rating} ({c.completedDeliveries})
+                        </td>
                         <td>
                           <span className={`badge ${c.isOnline ? 'badge-success' : 'badge-warning'}`}>
                             {c.isOnline ? 'متصل' : 'غير متصل'}
@@ -516,6 +726,9 @@ export const App: React.FC = () => {
                                 ? 'مرفوض'
                                 : 'قيد المراجعة'}
                           </span>
+                          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                            {hasDocs ? 'وثائق مرفقة' : 'بدون صور وثائق'}
+                          </div>
                         </td>
                         <td>
                           <span className={`badge ${sub.cls}`}>{sub.label}</span>
@@ -525,68 +738,30 @@ export const App: React.FC = () => {
                         </td>
                         <td>
                           <div className="actions-row">
+                            <button
+                              className="btn-outline"
+                              onClick={() => {
+                                setRejectionReason(c.rejectionReason ?? '');
+                                setSelectedCourier(c);
+                              }}
+                            >
+                              <FileCheck2 size={14} />
+                              مراجعة الوثائق
+                            </button>
                             {!approved && (
                               <button
                                 className="btn-outline btn-success"
                                 disabled={busy !== null}
-                                onClick={() => {
-                                  if (!window.confirm(`اعتماد المندوب ${c.name}؟`)) return;
+                                onClick={() =>
                                   runAction(
                                     `c-${c.id}`,
                                     () => adminApi.updateCourier(c.id, { registrationStatus: 'approved' }),
                                     'تم اعتماد المندوب'
-                                  );
-                                }}
+                                  )
+                                }
                               >
                                 اعتماد
                               </button>
-                            )}
-                            {c.registrationStatus !== 'rejected' && (
-                              <button
-                                className="btn-outline btn-danger"
-                                disabled={busy !== null}
-                                onClick={() => {
-                                  if (!window.confirm(`رفض المندوب ${c.name}؟ سيتحول حسابه إلى عميل.`)) return;
-                                  runAction(
-                                    `c-${c.id}`,
-                                    () => adminApi.updateCourier(c.id, { registrationStatus: 'rejected' }),
-                                    'تم رفض المندوب'
-                                  );
-                                }}
-                              >
-                                رفض
-                              </button>
-                            )}
-                            {approved && (
-                              <>
-                                <button
-                                  className="btn-outline"
-                                  disabled={busy !== null}
-                                  onClick={() =>
-                                    runAction(
-                                      `c-${c.id}`,
-                                      () => adminApi.updateCourier(c.id, { isOnline: !c.isOnline }),
-                                      c.isOnline ? 'تم إيقاف المندوب' : 'تم تفعيل المندوب'
-                                    )
-                                  }
-                                >
-                                  {c.isOnline ? 'إيقاف' : 'تفعيل'}
-                                </button>
-                                <button
-                                  className="btn-outline"
-                                  disabled={busy !== null}
-                                  onClick={() => {
-                                    if (!window.confirm(`تمديد اشتراك ${c.name} 30 يوماً؟`)) return;
-                                    runAction(
-                                      `c-${c.id}`,
-                                      () => adminApi.updateCourier(c.id, { extendDays: 30 }),
-                                      'تم تمديد الاشتراك 30 يوماً'
-                                    );
-                                  }}
-                                >
-                                  تمديد 30 يوماً
-                                </button>
-                              </>
                             )}
                           </div>
                         </td>
@@ -603,23 +778,176 @@ export const App: React.FC = () => {
           );
         })()}
 
-        {section === 'users' && (
-          <>
+        {section === 'complaints' && (() => {
+          const list = complaints.filter(
+            (cmp) =>
+              (complaintFilter === 'all' || cmp.status === complaintFilter) &&
+              matches(query, cmp.category, cmp.message, cmp.userName, cmp.userPhone)
+          );
+          return (
+            <>
+              <div className="panel">
+                <div className="toolbar-row">
+                  <h3>شكاوى المستخدمين ({list.length})</h3>
+                  <div className="filter-row">
+                    {[
+                      { key: 'all', label: 'الكل' },
+                      { key: 'open', label: 'مفتوحة' },
+                      { key: 'resolved', label: 'تمت المعالجة' },
+                    ].map((f) => (
+                      <button
+                        key={f.key}
+                        className={`filter-chip ${complaintFilter === f.key ? 'active' : ''}`}
+                        onClick={() => setComplaintFilter(f.key as 'all' | 'open' | 'resolved')}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {list.length === 0 ? (
+                  <p style={{ color: 'var(--text-secondary)' }}>لا توجد شكاوى مطابقة.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>المستخدم</th>
+                        <th>التصنيف</th>
+                        <th>الرسالة</th>
+                        <th>الحالة</th>
+                        <th>ملاحظة المشرف / إجراء</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {list.map((cmp) => (
+                        <tr key={cmp.id}>
+                          <td>
+                            <div>{cmp.userName ?? '—'}</div>
+                            <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} dir="ltr">
+                              {cmp.userPhone ?? '—'}
+                            </div>
+                          </td>
+                          <td>{cmp.category}</td>
+                          <td>
+                            <div>{cmp.message}</div>
+                            <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>
+                              {formatDate(cmp.createdAt)}
+                            </div>
+                          </td>
+                          <td>
+                            <span
+                              className={`badge ${
+                                cmp.status === 'resolved' ? 'badge-success' : 'badge-warning'
+                              }`}
+                            >
+                              {cmp.status === 'resolved' ? 'تمت المعالجة' : 'مفتوحة'}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="actions-row">
+                              <input
+                                className="input"
+                                style={{ height: 34, fontSize: 12, minWidth: 160 }}
+                                placeholder="ملاحظة المعالجة..."
+                                value={complaintNotes[cmp.id] ?? cmp.adminNote ?? ''}
+                                onChange={(e) =>
+                                  setComplaintNotes((prev) => ({
+                                    ...prev,
+                                    [cmp.id]: e.target.value,
+                                  }))
+                                }
+                              />
+                              <button
+                                className="btn-outline btn-success"
+                                disabled={busy !== null}
+                                onClick={() =>
+                                  runAction(
+                                    `cmp-${cmp.id}`,
+                                    () =>
+                                      adminApi.updateComplaint(
+                                        cmp.id,
+                                        cmp.status === 'resolved' ? 'open' : 'resolved',
+                                        complaintNotes[cmp.id] ?? cmp.adminNote
+                                      ),
+                                    cmp.status === 'resolved'
+                                      ? 'تمت إعادة فتح الشكوى'
+                                      : 'تم إغلاق الشكوى'
+                                  )
+                                }
+                              >
+                                {cmp.status === 'resolved' ? 'إعادة فتح' : 'تمت المعالجة'}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              <div className="panel">
+                <h3>بلاغات الطلبات ({reportedOrders.length})</h3>
+                {reportedOrders.length === 0 ? (
+                  <p style={{ color: 'var(--text-secondary)' }}>لا توجد بلاغات على الطلبات.</p>
+                ) : (
+                  <table>
+                    <thead>
+                      <tr>
+                        <th>رقم الطلب</th>
+                        <th>العميل</th>
+                        <th>المندوب</th>
+                        <th>تفاصيل البلاغ</th>
+                        <th>عرض</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {reportedOrders.map((o) => (
+                        <tr key={o.id}>
+                          <td>#{o.id.slice(0, 12)}</td>
+                          <td>{o.customerName ?? '—'}</td>
+                          <td>{o.courierName ?? '—'}</td>
+                          <td>{o.issueReport}</td>
+                          <td>
+                            <button
+                              className="btn-outline"
+                              onClick={() => {
+                                setAssignCourierId(approvedCouriers[0]?.id ?? '');
+                                setSelectedOrder(o);
+                              }}
+                            >
+                              تفاصيل الطلب
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </>
+          );
+        })()}
+
+        {section === 'users' && (() => {
+          const list = users.filter((u) => matches(query, u.name, u.phone, u.role));
+          const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+          return (
             <div className="panel">
-              <h3>المستخدمون المسجلون ({users.length})</h3>
+              <h3>المستخدمون المسجلون ({list.length})</h3>
               <table>
                 <thead>
                   <tr>
                     <th>الاسم</th>
                     <th>رقم الجوال</th>
                     <th>الدور</th>
+                    <th>عدد الطلبات</th>
+                    <th>تاريخ التسجيل</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {users
-                    .filter((u) => matches(query, u.name, u.phone))
-                    .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
-                    .map((u) => (
+                  {rows.map((u) => (
                     <tr key={u.id}>
                       <td>{u.name}</td>
                       <td dir="ltr">{u.phone}</td>
@@ -628,45 +956,312 @@ export const App: React.FC = () => {
                           {u.role === 'courier' ? 'مندوب' : 'عميل'}
                         </span>
                       </td>
+                      <td>{u.ordersCount ?? 0}</td>
+                      <td>{formatDate(u.createdAt)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <Pager
-                page={page}
-                total={users.filter((u) => matches(query, u.name, u.phone)).length}
-                onPage={setPage}
+              <Pager page={page} total={list.length} onPage={setPage} />
+            </div>
+          );
+        })()}
+      </main>
+
+      {/* Modal: Courier Document Review & Management */}
+      {selectedCourier && (
+        <div className="modal-backdrop" onClick={() => setSelectedCourier(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>مراجعة ملف المندوب: {selectedCourier.name}</h3>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {selectedCourier.id}
+                </span>
+              </div>
+              <button className="btn-outline" onClick={() => setSelectedCourier(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-item">
+                <span className="detail-label">رقم الهاتف</span>
+                <strong dir="ltr">{selectedCourier.userPhone ?? '—'}</strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">الرقم الوطني</span>
+                <strong>{selectedCourier.nationalId ?? 'غير مرفق'}</strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">المركبة والطراز</span>
+                <strong>
+                  {VEHICLE_LABELS[selectedCourier.vehicleType]} · {selectedCourier.vehicleModel}
+                </strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">رقم اللوحة</span>
+                <strong>{selectedCourier.plateNumber}</strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">نطاق التغطية</span>
+                <strong>{selectedCourier.coverageRadiusKm} كم</strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">آخر مراجعة</span>
+                <strong>{formatDate(selectedCourier.reviewedAt)}</strong>
+              </div>
+            </div>
+
+            <div>
+              <h4 style={{ marginBottom: 8 }}>الوثائق المرفقة</h4>
+              <div className="doc-grid">
+                {[
+                  { title: 'الهوية (الوجه الأمامي)', url: selectedCourier.idFrontUrl },
+                  { title: 'الهوية (الوجه الخلفي)', url: selectedCourier.idBackUrl },
+                  { title: 'رخصة القيادة', url: selectedCourier.licenseUrl },
+                  { title: 'صورة المركبة', url: selectedCourier.vehiclePhotoUrl },
+                ].map((doc) => (
+                  <div className="doc-card" key={doc.title}>
+                    <span className="detail-label">{doc.title}</span>
+                    {doc.url ? (
+                      <a href={doc.url} target="_blank" rel="noreferrer">
+                        <img src={doc.url} alt={doc.title} className="doc-preview" />
+                      </a>
+                    ) : (
+                      <div className="doc-empty">لم تُرفع صورة بعد</div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="field">
+              <label>سبب الرفض (عند رفض الطلب)</label>
+              <input
+                className="input"
+                value={rejectionReason}
+                onChange={(e) => setRejectionReason(e.target.value)}
+                placeholder="مثال: صورة الهوية غير واضحة، يرجى إعادة الرفع"
               />
             </div>
 
-            <div className="panel">
-              <h3>الشكاوى الواردة ({complaints.length})</h3>
-              {complaints.length === 0 ? (
-                <p style={{ color: 'var(--text-secondary)' }}>لا توجد شكاوى حالياً.</p>
-              ) : (
-                <table>
-                  <thead>
-                    <tr>
-                      <th>التصنيف</th>
-                      <th>الرسالة</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {complaints
-                      .filter((cmp) => matches(query, cmp.category, cmp.message))
-                      .map((cmp) => (
-                      <tr key={cmp.id}>
-                        <td>{cmp.category}</td>
-                        <td>{cmp.message}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+            <div className="actions-row">
+              <button
+                className="btn-outline btn-success"
+                disabled={busy !== null}
+                onClick={() =>
+                  runAction(
+                    `modal-c-${selectedCourier.id}`,
+                    () =>
+                      adminApi.updateCourier(selectedCourier.id, {
+                        registrationStatus: 'approved',
+                      }),
+                    'تم اعتماد المندوب وإرسال إشعار له'
+                  )
+                }
+              >
+                اعتماد المندوب
+              </button>
+              <button
+                className="btn-outline btn-danger"
+                disabled={busy !== null}
+                onClick={() =>
+                  runAction(
+                    `modal-c-${selectedCourier.id}`,
+                    () =>
+                      adminApi.updateCourier(selectedCourier.id, {
+                        registrationStatus: 'rejected',
+                        ...(rejectionReason.trim()
+                          ? { rejectionReason: rejectionReason.trim() }
+                          : {}),
+                      }),
+                    'تم رفض الطلب وإشعار المندوب'
+                  )
+                }
+              >
+                رفض الطلب
+              </button>
+              <button
+                className="btn-outline"
+                disabled={busy !== null}
+                onClick={() =>
+                  runAction(
+                    `modal-sub-${selectedCourier.id}`,
+                    () => adminApi.updateCourier(selectedCourier.id, { extendDays: 30 }),
+                    'تم تمديد الاشتراك 30 يوماً'
+                  )
+                }
+              >
+                تمديد الاشتراك 30 يوماً
+              </button>
+              <button
+                className="btn-outline"
+                disabled={busy !== null}
+                onClick={() =>
+                  runAction(
+                    `modal-sub-${selectedCourier.id}`,
+                    () => adminApi.updateCourier(selectedCourier.id, { extendDays: 90 }),
+                    'تم تمديد الاشتراك 90 يوماً'
+                  )
+                }
+              >
+                تمديد 90 يوماً
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Modal: Order Full Details & Manual Courier Assignment */}
+      {selectedOrder && (
+        <div className="modal-backdrop" onClick={() => setSelectedOrder(null)}>
+          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+            <div className="modal-header">
+              <div>
+                <h3>تفاصيل الطلب #{selectedOrder.id}</h3>
+                <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                  {formatDate(selectedOrder.createdAt)}
+                </span>
+              </div>
+              <button className="btn-outline" onClick={() => setSelectedOrder(null)}>
+                <X size={16} />
+              </button>
+            </div>
+
+            <div className="detail-grid">
+              <div className="detail-item">
+                <span className="detail-label">العميل</span>
+                <strong>{selectedOrder.customerName ?? '—'}</strong>
+                <span style={{ fontSize: 12 }} dir="ltr">
+                  {selectedOrder.customerPhone ?? ''}
+                </span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">المستلم</span>
+                <strong>{selectedOrder.recipientName}</strong>
+                <span style={{ fontSize: 12 }} dir="ltr">
+                  {selectedOrder.recipientPhone}
+                </span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">المندوب المعيّن</span>
+                <strong>{selectedOrder.courierName ?? 'غير معيّن بعد'}</strong>
+                <span style={{ fontSize: 12 }}>{selectedOrder.courierPlate ?? ''}</span>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">الغرض والحجم</span>
+                <strong>
+                  {selectedOrder.itemType} ({SIZE_LABELS[selectedOrder.itemSize]})
+                  {selectedOrder.fragile ? ' · قابل للكسر' : ''}
+                </strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">الدفع والسعر</span>
+                <strong>
+                  {selectedOrder.totalPriceSyp.toLocaleString('en-US')} ل.س (
+                  {selectedOrder.payer === 'sender' ? 'على المرسل' : 'على المستلم'})
+                </strong>
+              </div>
+              <div className="detail-item">
+                <span className="detail-label">رمز التسليم</span>
+                <strong style={{ color: 'var(--lime)' }}>{selectedOrder.deliveryCode}</strong>
+              </div>
+            </div>
+
+            <div className="detail-item">
+              <span className="detail-label">المسار الكامل</span>
+              <strong>من: {selectedOrder.pickupAddress}</strong>
+              <strong>إلى: {selectedOrder.dropoffAddress}</strong>
+              {selectedOrder.notes && (
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  ملاحظات: {selectedOrder.notes}
+                </span>
+              )}
+              {selectedOrder.cancelReason && (
+                <span style={{ fontSize: 13, color: 'var(--error)' }}>
+                  سبب الإلغاء: {selectedOrder.cancelReason}
+                </span>
+              )}
+              {selectedOrder.issueReport && (
+                <span style={{ fontSize: 13, color: 'var(--warning)' }}>
+                  بلاغ مشكلة: {selectedOrder.issueReport}
+                </span>
+              )}
+              {selectedOrder.rating && (
+                <span style={{ fontSize: 13, color: 'var(--lime)' }}>
+                  التقييم: ★ {selectedOrder.rating}{' '}
+                  {selectedOrder.ratingReasons?.length
+                    ? `(${selectedOrder.ratingReasons.join('، ')})`
+                    : ''}
+                </span>
               )}
             </div>
-          </>
-        )}
-      </main>
+
+            {selectedOrder.status === 'searching' && approvedCouriers.length > 0 && (
+              <div className="actions-row" style={{ alignItems: 'center' }}>
+                <select
+                  className="select"
+                  value={assignCourierId}
+                  onChange={(e) => setAssignCourierId(e.target.value)}
+                >
+                  {approvedCouriers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({c.plateNumber}) {c.isOnline ? '· متصل' : ''}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  className="btn-outline btn-success"
+                  disabled={busy !== null || !assignCourierId}
+                  onClick={() =>
+                    runAction(
+                      `assign-${selectedOrder.id}`,
+                      () => adminApi.assignOrder(selectedOrder.id, assignCourierId),
+                      'تم تعيين المندوب للطلب'
+                    )
+                  }
+                >
+                  تعيين مندوب يدوياً
+                </button>
+              </div>
+            )}
+
+            {!TERMINAL.includes(selectedOrder.status) && (
+              <div className="actions-row">
+                <button
+                  className="btn-outline btn-danger"
+                  disabled={busy !== null}
+                  onClick={() =>
+                    runAction(
+                      `modal-cancel-${selectedOrder.id}`,
+                      () => adminApi.updateOrderStatus(selectedOrder.id, 'cancelled'),
+                      'تم إلغاء الطلب'
+                    )
+                  }
+                >
+                  إلغاء الطلب
+                </button>
+                {selectedOrder.status !== 'searching' && (
+                  <button
+                    className="btn-outline"
+                    disabled={busy !== null}
+                    onClick={() =>
+                      runAction(
+                        `modal-fail-${selectedOrder.id}`,
+                        () => adminApi.updateOrderStatus(selectedOrder.id, 'failed'),
+                        'تم تسجيل تعذّر التسليم'
+                      )
+                    }
+                  >
+                    تسجيل تعذّر التسليم
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

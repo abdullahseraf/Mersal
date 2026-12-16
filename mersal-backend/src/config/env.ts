@@ -46,4 +46,13 @@ export const env = {
     }
     return url;
   })(),
+  sms: {
+    provider: (process.env.SMS_PROVIDER ?? 'console') as 'console' | 'twilio' | 'webhook',
+    allowConsoleInProd: process.env.ALLOW_CONSOLE_SMS === 'true',
+    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID ?? '',
+    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN ?? '',
+    twilioFromNumber: process.env.TWILIO_FROM_NUMBER ?? '',
+    webhookUrl: process.env.SMS_WEBHOOK_URL ?? '',
+    webhookToken: process.env.SMS_WEBHOOK_TOKEN ?? '',
+  },
 };

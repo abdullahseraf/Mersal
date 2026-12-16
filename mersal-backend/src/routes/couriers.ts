@@ -46,6 +46,10 @@ const registerCourierSchema = z.object({
   vehicleType: z.enum(['motorcycle', 'car', 'bicycle']),
   vehicleModel: z.string().trim().min(2).max(60).default('هونداي 150cc'),
   plateNumber: z.string().trim().min(3).max(30),
+  idFrontUrl: z.string().trim().max(500).optional(),
+  idBackUrl: z.string().trim().max(500).optional(),
+  licenseUrl: z.string().trim().max(500).optional(),
+  vehiclePhotoUrl: z.string().trim().max(500).optional(),
 });
 
 router.post('/me/register', async (req: AuthenticatedRequest, res, next) => {
@@ -62,7 +66,7 @@ router.get('/me/registration', async (req: AuthenticatedRequest, res, next) => {
   try {
     const courier = await courierRepository.findByUserId(req.user!.id);
     if (!courier) throw new HttpError(404, 'لا يوجد طلب تسجيل');
-    res.json({ registrationStatus: courier.registrationStatus });
+    res.json({ registrationStatus: courier.registrationStatus, isOnline: courier.isOnline });
   } catch (err) {
     next(err);
   }
