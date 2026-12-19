@@ -37,6 +37,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins.length > 0 ? env.corsOrigins : false }));
+  app.use('/api/v1/couriers/me/documents', express.json({ limit: '1500kb' }));
   app.use(express.json({ limit: '20kb' }));
   app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   app.use(limiter(15 * 60 * 1000, 600));

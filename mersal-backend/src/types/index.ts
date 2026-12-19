@@ -31,6 +31,9 @@ export interface CourierProfileRecord {
   plateNumber: string;
   isOnline: boolean;
   coverageRadiusKm: number;
+  latitude?: number;
+  longitude?: number;
+  locationUpdatedAt?: string;
   registrationStatus: 'underReview' | 'approved' | 'rejected';
   subscriptionPlan: 'weekly' | 'monthly';
   subscriptionState: 'trial' | 'active' | 'expired';

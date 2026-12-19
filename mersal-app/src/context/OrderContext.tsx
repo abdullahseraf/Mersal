@@ -12,6 +12,7 @@ import { Order, SavedAddress, CourierSummary } from '../types';
 import { PackageSize } from '../components';
 import { mersalApi } from '../services/api';
 import { toAddress, toCourier, toOrder } from '../services/mappers';
+import { subscribeToOrderEvents } from '../services/sse';
 import { useApp } from './AppContext';
 
 export type OrderPayer = 'sender' | 'recipient';
@@ -150,12 +151,20 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [isAuthenticated, refresh]);
 
-  // While an order is in progress, poll it (status + courier) in the foreground.
+  // While an order is in progress, subscribe to SSE updates with foreground polling as fallback.
   const activeId = activeOrder?.id;
   const loadOrderRef = useRef(loadOrder);
   loadOrderRef.current = loadOrder;
   useEffect(() => {
     if (!activeId) return;
+    const unsubscribe = subscribeToOrderEvents(activeId, {
+      onOrder: (serverOrder) => {
+        upsertOrder(toOrder(serverOrder));
+        if (serverOrder.courierId) {
+          loadOrderRef.current(activeId).catch(() => {});
+        }
+      },
+    });
     const tick = () => {
       if (AppState.currentState === 'active') {
         loadOrderRef.current(activeId).catch(() => {
@@ -165,8 +174,11 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
     tick();
     const id = setInterval(tick, POLL_INTERVAL_MS);
-    return () => clearInterval(id);
-  }, [activeId]);
+    return () => {
+      unsubscribe();
+      clearInterval(id);
+    };
+  }, [activeId, upsertOrder]);
 
   const updateDraft = useCallback((patch: Partial<OrderDraft>) => {
     setDraft((prev) => ({ ...prev, ...patch }));

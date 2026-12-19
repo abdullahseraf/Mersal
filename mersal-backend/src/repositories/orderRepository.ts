@@ -221,6 +221,17 @@ export const orderRepository = {
       }
 
       const updated = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      if (updated.customerId) {
+        await tx.notification.create({
+          data: {
+            id: newId('notif'),
+            userId: updated.customerId,
+            type: 'order',
+            title: 'تم قبول طلبك',
+            body: `المندوب ${courier.name} قبل طلبك وهو في طريقه للاستلام.`,
+          },
+        });
+      }
       return toOrderRecord(updated);
     });
     realtimeBus.emitOrder('order:updated', order);
@@ -257,6 +268,23 @@ export const orderRepository = {
       }
 
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      if (fresh.customerId) {
+        const statusCopy: Record<'picked_up' | 'in_transit' | 'failed', { title: string; body: string }> = {
+          picked_up: { title: 'تم استلام الغرض', body: 'استلم المندوب الغرض من نقطة الاستلام.' },
+          in_transit: { title: 'طلبك في الطريق', body: 'المندوب في طريقه الآن إلى المستلم.' },
+          failed: { title: 'تعذّر إتمام التوصيل', body: 'تعذّر إتمام تسليم الطلب، يمكنك مراجعة التفاصيل.' },
+        };
+        const msg = statusCopy[nextStatus];
+        await tx.notification.create({
+          data: {
+            id: newId('notif'),
+            userId: fresh.customerId,
+            type: 'order',
+            title: msg.title,
+            body: msg.body,
+          },
+        });
+      }
       return toOrderRecord(fresh);
     });
     realtimeBus.emitOrder('order:updated', updatedOrder);
@@ -289,6 +317,23 @@ export const orderRepository = {
       }
 
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      if (fresh.courierId) {
+        const assignedCourier = await tx.courierProfile.findUnique({
+          where: { id: fresh.courierId },
+          select: { userId: true },
+        });
+        if (assignedCourier) {
+          await tx.notification.create({
+            data: {
+              id: newId('notif'),
+              userId: assignedCourier.userId,
+              type: 'order',
+              title: 'تم إلغاء الطلب',
+              body: `قام العميل بإلغاء الطلب: ${reason}`,
+            },
+          });
+        }
+      }
       return toOrderRecord(fresh);
     });
     realtimeBus.emitOrder('order:updated', cancelledOrder);
@@ -339,6 +384,17 @@ export const orderRepository = {
       });
 
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      if (fresh.customerId) {
+        await tx.notification.create({
+          data: {
+            id: newId('notif'),
+            userId: fresh.customerId,
+            type: 'order',
+            title: 'تم تسليم طلبك بنجاح',
+            body: 'تم تسليم الغرض وتأكيد الرمز. يمكنك الآن تقييم المندوب.',
+          },
+        });
+      }
       return toOrderRecord(fresh);
     });
     if (!result) throw new HttpError(400, 'رمز التسليم غير صحيح');

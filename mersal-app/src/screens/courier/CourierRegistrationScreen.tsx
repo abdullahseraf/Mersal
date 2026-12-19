@@ -9,6 +9,7 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as ImagePicker from 'expo-image-picker';
 import {
   AnimatedEntrance,
   AppHeader,
@@ -29,6 +30,8 @@ import { ROUTES } from '../../constants/routes';
 import { colors, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 
+const MAX_DOC_CHARS = 390_000; // الباك إند يرفض أكثر من 400KB
+
 const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
   { label: 'دراجة نارية', value: 'motorcycle' },
   { label: 'سيارة', value: 'car' },
@@ -48,8 +51,43 @@ export const CourierRegistrationScreen: React.FC = () => {
   const [nationalId, setNationalId] = useState('');
   const [vehicle, setVehicle] = useState<'motorcycle' | 'car' | 'bicycle'>('motorcycle');
   const [plate, setPlate] = useState('');
+
+  const [idFrontUri, setIdFrontUri] = useState<string | undefined>();
+  const [idBackUri, setIdBackUri] = useState<string | undefined>();
+  const [licenseUri, setLicenseUri] = useState<string | undefined>();
+  const [vehiclePhotoUri, setVehiclePhotoUri] = useState<string | undefined>();
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>();
+
+  const pickImage = async (setter: (uri: string) => void) => {
+    setError(undefined);
+    try {
+      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
+      if (!perm.granted) {
+        setError('يرجى السماح بالوصول للصور لاختيار الوثيقة');
+        return;
+      }
+      const result = await ImagePicker.launchImageLibraryAsync({
+        mediaTypes: ['images'],
+        allowsEditing: true,
+        quality: 0.3,
+        base64: true,
+      });
+      const asset = result.canceled ? undefined : result.assets[0];
+      if (asset?.base64) {
+        const dataUrl = `data:image/jpeg;base64,${asset.base64}`;
+        if (dataUrl.length > MAX_DOC_CHARS) {
+          setError('حجم الصورة كبير، اختر صورة أصغر أو أقل دقة');
+          return;
+        }
+        haptics.selection();
+        setter(dataUrl);
+      }
+    } catch {
+      setError('تعذر فتح معرض الصور');
+    }
+  };
 
   const handleNext = async () => {
     setError(undefined);
@@ -85,6 +123,15 @@ export const CourierRegistrationScreen: React.FC = () => {
         vehicleType: vehicle,
         plateNumber: plate.trim(),
       });
+      const docs = {
+        idFrontUrl: idFrontUri,
+        idBackUrl: idBackUri,
+        licenseUrl: licenseUri,
+        vehiclePhotoUrl: vehiclePhotoUri,
+      };
+      if (Object.values(docs).some(Boolean)) {
+        await mersalApi.courier.uploadDocuments(docs);
+      }
       haptics.success();
       navigation.replace(ROUTES.D1_UNDER_REVIEW);
     } catch (err) {
@@ -135,7 +182,12 @@ export const CourierRegistrationScreen: React.FC = () => {
                 keyboardType="number-pad"
                 placeholder="010XXXXXXXX"
               />
-              <PhotoSlot label="صورة الهوية الشخصية (الوجه الأمامي)" />
+              <PhotoSlot
+                label="صورة الهوية الشخصية (الوجه الأمامي)"
+                uri={idFrontUri}
+                state={idFrontUri ? 'filled' : 'empty'}
+                onPress={() => pickImage(setIdFrontUri)}
+              />
             </AnimatedEntrance>
           )}
 
@@ -158,16 +210,42 @@ export const CourierRegistrationScreen: React.FC = () => {
                 onChangeText={setPlate}
                 placeholder="مثال: دمشق 482910"
               />
-              <PhotoSlot label="صورة المركبة" />
+              <PhotoSlot
+                label="صورة المركبة"
+                uri={vehiclePhotoUri}
+                state={vehiclePhotoUri ? 'filled' : 'empty'}
+                onPress={() => pickImage(setVehiclePhotoUri)}
+              />
             </AnimatedEntrance>
           )}
 
           {step === 3 && (
             <AnimatedEntrance delay={20} style={styles.section}>
               <SectionHeader title="رفع الوثائق والمراجعة" />
-              <DocumentRow title="صورة الهوية الشخصية" status="uploaded" />
-              <DocumentRow title="رخصة القيادة" status="uploaded" />
-              <DocumentRow title="ميكانيك المركبة" status="missing" />
+              <DocumentRow
+                title="صورة الهوية (الوجه الأمامي)"
+                subtitle={idFrontUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
+                status={idFrontUri ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setIdFrontUri)}
+              />
+              <DocumentRow
+                title="صورة الهوية (الوجه الخلفي)"
+                subtitle={idBackUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
+                status={idBackUri ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setIdBackUri)}
+              />
+              <DocumentRow
+                title="رخصة القيادة"
+                subtitle={licenseUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
+                status={licenseUri ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setLicenseUri)}
+              />
+              <DocumentRow
+                title="صورة المركبة"
+                subtitle={vehiclePhotoUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
+                status={vehiclePhotoUri ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setVehiclePhotoUri)}
+              />
             </AnimatedEntrance>
           )}
 

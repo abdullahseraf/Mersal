@@ -17,6 +17,12 @@ const REQUEST_TIMEOUT_MS = 15000;
 let authToken: string | null = null;
 let onUnauthorized: (() => void) | null = null;
 
+export const API_BASE_URL = BASE_URL;
+
+export function getAuthToken(): string | null {
+  return authToken;
+}
+
 export function setAuthToken(token: string | null): void {
   authToken = token;
 }
@@ -160,6 +166,16 @@ export interface CreateOrderBody {
 
 export type AddressInput = Omit<SavedAddress, 'id'>;
 
+export interface ServerNotification {
+  id: string;
+  userId: string;
+  title: string;
+  body: string;
+  type: 'order' | 'subscription' | 'document';
+  unread: boolean;
+  createdAt: string;
+}
+
 export const mersalApi = {
   auth: {
     sendOtp: (phone: string) =>
@@ -252,6 +268,21 @@ export const mersalApi = {
         method: 'PATCH',
         body: JSON.stringify({ isOnline }),
       }),
+    updateLocation: (latitude: number, longitude: number) =>
+      apiRequest<unknown>('/couriers/me/location', {
+        method: 'PATCH',
+        body: JSON.stringify({ latitude, longitude }),
+      }),
+    uploadDocuments: (docs: {
+      idFrontUrl?: string;
+      idBackUrl?: string;
+      licenseUrl?: string;
+      vehiclePhotoUrl?: string;
+    }) =>
+      apiRequest<{ courier: ServerCourier }>('/couriers/me/documents', {
+        method: 'POST',
+        body: JSON.stringify(docs),
+      }),
     coverage: (radiusKm: number) =>
       apiRequest<{ coverageRadiusKm: number }>('/couriers/me/coverage', {
         method: 'PATCH',
@@ -282,9 +313,11 @@ export const mersalApi = {
       }),
   },
   notifications: {
-    list: () => apiRequest<{ notifications: unknown[] }>('/notifications'),
+    list: () => apiRequest<{ notifications: ServerNotification[] }>('/notifications'),
     markRead: (id: string) =>
-      apiRequest<{ notification: unknown }>(`/notifications/${id}/read`, { method: 'PATCH' }),
+      apiRequest<{ notification: ServerNotification }>(`/notifications/${id}/read`, {
+        method: 'PATCH',
+      }),
   },
   support: {
     submitComplaint: (category: string, message: string) =>

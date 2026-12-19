@@ -169,6 +169,45 @@ export const courierRepository = {
     return updated.coverageRadiusKm;
   },
 
+  async setLocation(
+    courierId: string,
+    latitude: number,
+    longitude: number
+  ): Promise<{ latitude: number; longitude: number; locationUpdatedAt: string }> {
+    const now = new Date();
+    await prisma.courierProfile.update({
+      where: { id: courierId },
+      data: { latitude, longitude, locationUpdatedAt: now },
+    });
+    return { latitude, longitude, locationUpdatedAt: now.toISOString() };
+  },
+
+  async saveDocuments(
+    userId: string,
+    docs: {
+      idFrontUrl?: string;
+      idBackUrl?: string;
+      licenseUrl?: string;
+      vehiclePhotoUrl?: string;
+    }
+  ): Promise<CourierProfileRecord> {
+    const existing = await prisma.courierProfile.findUnique({ where: { userId } });
+    if (!existing) throw new HttpError(404, 'لا يوجد طلب تسجيل');
+    if (existing.registrationStatus === 'approved') {
+      throw new HttpError(409, 'حسابك معتمد مسبقاً، تواصل مع الدعم لتعديل الوثائق');
+    }
+    const updated = await prisma.courierProfile.update({
+      where: { userId },
+      data: {
+        ...(docs.idFrontUrl !== undefined ? { idFrontUrl: docs.idFrontUrl } : {}),
+        ...(docs.idBackUrl !== undefined ? { idBackUrl: docs.idBackUrl } : {}),
+        ...(docs.licenseUrl !== undefined ? { licenseUrl: docs.licenseUrl } : {}),
+        ...(docs.vehiclePhotoUrl !== undefined ? { vehiclePhotoUrl: docs.vehiclePhotoUrl } : {}),
+      },
+    });
+    return toCourierRecord(updated);
+  },
+
   async getFavoriteIds(userId: string): Promise<string[]> {
     const rows = await prisma.favorite.findMany({
       where: { userId },

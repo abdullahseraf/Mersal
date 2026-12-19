@@ -1,61 +1,71 @@
-import React, { useState } from 'react';
-import { ScrollView, View, StyleSheet } from 'react-native';
+import React, { useCallback, useState } from 'react';
+import { ScrollView, View, StyleSheet, RefreshControl } from 'react-native';
+import { useFocusEffect } from '@react-navigation/native';
 import {
   AnimatedEntrance,
   AppHeader,
+  EmptyState,
   MersalText,
   NotificationItem,
-  NotificationType,
   ScreenContainer,
   StatusBadge,
 } from '../../components';
-import { spacing } from '../../theme';
+import { errorMessage, mersalApi, ServerNotification } from '../../services/api';
+import { colors, spacing } from '../../theme';
 
-interface NotificationEntry {
-  id: string;
-  title: string;
-  body: string;
-  timeText: string;
-  type: NotificationType;
-  unread: boolean;
+function formatRelativeTime(iso: string): string {
+  const diffMs = Date.now() - new Date(iso).getTime();
+  if (Number.isNaN(diffMs) || diffMs < 60_000) return 'الآن';
+  const mins = Math.floor(diffMs / 60_000);
+  if (mins < 60) return `منذ ${mins} دقيقة`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `منذ ${hours} ساعة`;
+  const days = Math.floor(hours / 24);
+  if (days === 1) return 'أمس';
+  return new Date(iso).toLocaleDateString('ar-SY');
 }
 
-const INITIAL_NOTIFICATIONS: NotificationEntry[] = [
-  {
-    id: 'n1',
-    title: 'المندوب في الطريق للاستلام',
-    body: 'أحمد الحموي قبل طلبك وهو متجه الآن إلى نقطة الاستلام.',
-    timeText: 'منذ دقيقتين',
-    type: 'order',
-    unread: true,
-  },
-  {
-    id: 'n2',
-    title: 'تذكير برمز التسليم',
-    body: 'تأكد من مشاركة رمز التسليم مع المندوب عند الاستلام فقط.',
-    timeText: 'منذ ساعة',
-    type: 'order',
-    unread: true,
-  },
-  {
-    id: 'n3',
-    title: 'مرحباً بك في مرسال',
-    body: 'تم تفعيل حسابك بنجاح، يمكنك الآن إرسال واستقبال الأغراض في دمشق.',
-    timeText: 'أمس',
-    type: 'document',
-    unread: false,
-  },
-];
-
 /**
- * S5.1 الإشعارات — Literal Figma layout
+ * S5.1 الإشعارات — Wired to mersalApi.notifications
  */
 export const NotificationsScreen: React.FC = () => {
-  const [items, setItems] = useState(INITIAL_NOTIFICATIONS);
+  const [items, setItems] = useState<ServerNotification[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState<string | undefined>();
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    else setLoading(true);
+    setError(undefined);
+    try {
+      const res = await mersalApi.notifications.list();
+      setItems(res.notifications);
+    } catch (err) {
+      setError(errorMessage(err));
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      load();
+    }, [load])
+  );
+
   const unreadCount = items.filter((i) => i.unread).length;
 
-  const markRead = (id: string) => {
+  const markRead = async (id: string) => {
+    const target = items.find((i) => i.id === id);
+    if (!target || !target.unread) return;
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, unread: false } : i)));
+    try {
+      await mersalApi.notifications.markRead(id);
+    } catch {
+      setItems((prev) => prev.map((i) => (i.id === id ? { ...i, unread: true } : i)));
+    }
   };
 
   return (
@@ -65,6 +75,13 @@ export const NotificationsScreen: React.FC = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor={colors.action.primary}
+          />
+        }
       >
         <AnimatedEntrance delay={20} style={styles.intro}>
           <View style={styles.introRow}>
@@ -76,18 +93,32 @@ export const NotificationsScreen: React.FC = () => {
           </MersalText>
         </AnimatedEntrance>
 
-        {items.map((item, idx) => (
-          <AnimatedEntrance key={item.id} delay={50 + idx * 40}>
-            <NotificationItem
-              title={item.title}
-              body={item.body}
-              timeText={item.timeText}
-              type={item.type}
-              unread={item.unread}
-              onPress={() => markRead(item.id)}
-            />
-          </AnimatedEntrance>
-        ))}
+        {error ? (
+          <MersalText variant="caption" color={colors.status.error}>
+            {error}
+          </MersalText>
+        ) : null}
+
+        {!loading && items.length === 0 ? (
+          <EmptyState
+            icon="bell"
+            title="لا توجد إشعارات"
+            description="ستصلك إشعارات الطلبات وتحديثات الحساب هنا."
+          />
+        ) : (
+          items.map((item, idx) => (
+            <AnimatedEntrance key={item.id} delay={50 + idx * 40}>
+              <NotificationItem
+                title={item.title}
+                body={item.body}
+                timeText={formatRelativeTime(item.createdAt)}
+                type={item.type}
+                unread={item.unread}
+                onPress={() => markRead(item.id)}
+              />
+            </AnimatedEntrance>
+          ))
+        )}
       </ScrollView>
     </ScreenContainer>
   );

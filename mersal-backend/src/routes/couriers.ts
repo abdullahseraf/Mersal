@@ -24,6 +24,10 @@ export function publicCourier(c: CourierProfileRecord, opts: { withPlate?: boole
     vehicleType: c.vehicleType,
     vehicleModel: c.vehicleModel,
     isOnline: c.isOnline,
+    ...(c.latitude !== undefined && c.longitude !== undefined
+      ? { latitude: c.latitude, longitude: c.longitude }
+      : {}),
+    ...(c.locationUpdatedAt ? { locationUpdatedAt: c.locationUpdatedAt } : {}),
     ...(opts.withPlate ? { plateNumber: c.plateNumber } : {}),
   };
 }
@@ -91,6 +95,49 @@ router.patch('/me/coverage', requireApprovedCourier, async (req: AuthenticatedRe
     const { radiusKm } = z.object({ radiusKm: z.number().min(1).max(50) }).parse(req.body);
     const coverageRadiusKm = await courierRepository.setCoverage(req.courier!.id, radiusKm);
     res.json({ coverageRadiusKm });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/me/location', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const { latitude, longitude } = z
+      .object({
+        latitude: z.number().min(-90).max(90),
+        longitude: z.number().min(-180).max(180),
+      })
+      .parse(req.body);
+    const location = await courierRepository.setLocation(req.courier!.id, latitude, longitude);
+    res.json(location);
+  } catch (err) {
+    next(err);
+  }
+});
+
+const docDataUrl = z
+  .string()
+  .trim()
+  .max(400_000)
+  .refine(
+    (v) => v.startsWith('data:image/') || v.startsWith('https://'),
+    'صيغة رابط الوثيقة غير صالحة'
+  )
+  .optional();
+
+router.post('/me/documents', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const docs = z
+      .object({
+        idFrontUrl: docDataUrl,
+        idBackUrl: docDataUrl,
+        licenseUrl: docDataUrl,
+        vehiclePhotoUrl: docDataUrl,
+      })
+      .strict()
+      .parse(req.body);
+    const courier = await courierRepository.saveDocuments(req.user!.id, docs);
+    res.json({ courier });
   } catch (err) {
     next(err);
   }

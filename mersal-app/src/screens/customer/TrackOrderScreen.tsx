@@ -1,9 +1,9 @@
-import React, { useEffect } from 'react';
-import { View, Image, TouchableOpacity, ScrollView, Share, StyleSheet } from 'react-native';
+import React, { useEffect, useMemo } from 'react';
+import { View, TouchableOpacity, ScrollView, Share, StyleSheet, Platform } from 'react-native';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
-import Svg, { Path } from 'react-native-svg';
 import {
   AnimatedEntrance,
   Avatar,
@@ -15,7 +15,6 @@ import {
 import { useOrders } from '../../hooks';
 import { CustomerStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
-import { images } from '../../assets/images';
 import { colors, radius, shadows, sizes, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 
@@ -70,14 +69,58 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
     }).catch(() => {});
   };
 
+  const mapCoords = useMemo(() => {
+    const parseCoord = (text?: string): { latitude: number; longitude: number } | null => {
+      if (!text) return null;
+      const m = text.match(/\((\d+\.\d+),\s*(\d+\.\d+)\)/);
+      return m ? { latitude: Number(m[1]), longitude: Number(m[2]) } : null;
+    };
+    const pickup = parseCoord(order?.pickupAddress) ?? { latitude: 33.5045, longitude: 36.256 };
+    const dropoff = parseCoord(order?.dropoffAddress) ?? { latitude: 33.5168, longitude: 36.298 };
+    const courierPos = {
+      latitude: (pickup.latitude + dropoff.latitude) / 2 + (status === 'in_transit' ? 0.002 : -0.002),
+      longitude: (pickup.longitude + dropoff.longitude) / 2,
+    };
+    return { pickup, dropoff, courierPos };
+  }, [order?.pickupAddress, order?.dropoffAddress, status]);
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
 
       {/* Top Live Map */}
       <View style={styles.mapSection}>
-        <Image source={images.cityMapBg} resizeMode="cover" style={styles.mapImage} />
-        <View style={styles.mapOverlay}>
+        {Platform.OS !== 'web' && (
+          <MapView
+            style={StyleSheet.absoluteFill}
+            initialRegion={{
+              latitude: (mapCoords.pickup.latitude + mapCoords.dropoff.latitude) / 2,
+              longitude: (mapCoords.pickup.longitude + mapCoords.dropoff.longitude) / 2,
+              latitudeDelta: 0.045,
+              longitudeDelta: 0.045,
+            }}
+            userInterfaceStyle="dark"
+          >
+            <Polyline
+              coordinates={[mapCoords.pickup, mapCoords.dropoff]}
+              strokeColor={colors.action.primary}
+              strokeWidth={3}
+              lineDashPattern={[6, 5]}
+            />
+            <Marker coordinate={mapCoords.pickup} title="نقطة الاستلام">
+              <MapMarker type="pickup" />
+            </Marker>
+            <Marker coordinate={mapCoords.dropoff} title="نقطة التسليم">
+              <MapMarker type="dropoff" />
+            </Marker>
+            {courier && (
+              <Marker coordinate={mapCoords.courierPos} title={courier.name}>
+                <MapMarker type="courier" />
+              </Marker>
+            )}
+          </MapView>
+        )}
+        <View pointerEvents="box-none" style={styles.mapOverlay}>
           {/* Top Bar: Back to Home (Start) + Solid Lime ETA Pill (End) */}
           <View style={[styles.topBar, { top: Math.max(insets.top, spacing.md) }]}>
             <TouchableOpacity
@@ -97,27 +140,7 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
             </View>
           </View>
 
-          {/* Route & Aligned Markers */}
-          <View style={styles.routeLayer}>
-            <Svg width={240} height={130} viewBox="0 0 240 130" fill="none">
-              <Path
-                d="M36 98 Q 120 22, 204 42"
-                stroke={colors.action.primary}
-                strokeWidth={3}
-                strokeDasharray="6 5"
-                strokeLinecap="round"
-              />
-            </Svg>
-            <View style={[styles.markerPos, { top: 80, left: 18 }]}>
-              <MapMarker type="pickup" />
-            </View>
-            <View style={[styles.markerPos, { top: 24, left: 186 }]}>
-              <MapMarker type="dropoff" />
-            </View>
-            <View style={[styles.markerPos, { top: 38, left: 102 }]}>
-              <MapMarker type="courier" />
-            </View>
-          </View>
+          <View />
 
           {/* 4-step Horizontal Timeline Pill */}
           <View style={styles.timelineBar}>

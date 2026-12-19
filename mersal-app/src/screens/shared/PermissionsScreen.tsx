@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
-import { View, TouchableOpacity, StyleSheet } from 'react-native';
+import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
+import * as Location from 'expo-location';
+import * as Notifications from 'expo-notifications';
 import { AnimatedEntrance, ScreenContainer, MersalButton, MersalIcon, MersalText } from '../../components';
 import { AuthStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
@@ -9,16 +11,36 @@ import { colors, spacing } from '../../theme';
 type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S1_PERMISSIONS>;
 
 /**
- * S1.3 شرح الصلاحيات (الموقع والإشعارات) — Exact Figma layout
+ * S1.3 شرح الصلاحيات (الموقع والإشعارات) — Wired to expo-notifications & expo-location
  */
 export const PermissionsScreen: React.FC<Props> = ({ navigation }) => {
   const [step, setStep] = useState<'location' | 'notifications'>('notifications');
+  const [requesting, setRequesting] = useState(false);
 
-  const handleNext = () => {
+  const advance = () => {
     if (step === 'notifications') {
       setStep('location');
     } else {
       navigation.replace(ROUTES.S2_PHONE_LOGIN);
+    }
+  };
+
+  const handleAllow = async () => {
+    if (requesting) return;
+    setRequesting(true);
+    try {
+      if (Platform.OS !== 'web') {
+        if (step === 'notifications') {
+          await Notifications.requestPermissionsAsync();
+        } else {
+          await Location.requestForegroundPermissionsAsync();
+        }
+      }
+    } catch {
+      // Proceed even if permission prompt is unavailable or dismissed
+    } finally {
+      setRequesting(false);
+      advance();
     }
   };
 
@@ -48,8 +70,12 @@ export const PermissionsScreen: React.FC<Props> = ({ navigation }) => {
         </AnimatedEntrance>
 
         <AnimatedEntrance delay={200} style={styles.actions}>
-          <MersalButton title="السماح" onPress={handleNext} />
-          <TouchableOpacity onPress={handleNext} activeOpacity={0.75} style={styles.laterBtn}>
+          <MersalButton
+            title={requesting ? 'جاري الطلب...' : 'السماح'}
+            loading={requesting}
+            onPress={handleAllow}
+          />
+          <TouchableOpacity onPress={advance} activeOpacity={0.75} style={styles.laterBtn}>
             <MersalText variant="buttonSmall" color={colors.action.primary} align="center">
               لاحقاً
             </MersalText>
@@ -81,6 +107,5 @@ const styles = StyleSheet.create({
   },
   laterBtn: {
     paddingVertical: spacing.sm,
-    alignItems: 'center',
   },
 });

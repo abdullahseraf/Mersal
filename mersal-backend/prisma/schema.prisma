@@ -84,6 +84,9 @@ model CourierProfile {
   plateNumber           String                    @map("plate_number")
   isOnline              Boolean                   @default(false) @map("is_online")
   coverageRadiusKm      Float                     @default(5) @map("coverage_radius_km")
+  latitude              Float?
+  longitude             Float?
+  locationUpdatedAt     DateTime?                 @map("location_updated_at") @db.Timestamptz(3)
   registrationStatus    CourierRegistrationStatus @default(underReview) @map("registration_status")
   nationalId            String?                   @map("national_id")
   idFrontUrl            String?                   @map("id_front_url")

@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Animated, Easing, ScrollView, View, TouchableOpacity, ImageBackground, StyleSheet } from 'react-native';
+import * as Location from 'expo-location';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
@@ -100,6 +101,35 @@ export const CourierHomeScreen: React.FC = () => {
     const id = setInterval(loadAvailable, 5000);
     return () => clearInterval(id);
   }, [isOnline, loadAvailable]);
+
+  // تتبع GPS للمندوب أثناء كونه online
+  useEffect(() => {
+    if (!isOnline) return;
+    let sub: Location.LocationSubscription | undefined;
+    let cancelled = false;
+    (async () => {
+      try {
+        const perm = await Location.requestForegroundPermissionsAsync();
+        if (!perm.granted || cancelled) return;
+        const s = await Location.watchPositionAsync(
+          { accuracy: Location.Accuracy.Balanced, timeInterval: 10000, distanceInterval: 25 },
+          (pos) => {
+            mersalApi.courier
+              .updateLocation(pos.coords.latitude, pos.coords.longitude)
+              .catch(() => undefined);
+          }
+        );
+        if (cancelled) s.remove();
+        else sub = s;
+      } catch {
+        // الموقع اختياري؛ لا نمنع المندوب من العمل
+      }
+    })();
+    return () => {
+      cancelled = true;
+      sub?.remove();
+    };
+  }, [isOnline]);
 
   const handleAccept = async (orderId: string) => {
     if (acceptingId) return;

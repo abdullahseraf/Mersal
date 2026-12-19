@@ -40,6 +40,10 @@ export function toCourierRecord(c: CourierProfile): CourierProfileRecord {
     plateNumber: c.plateNumber,
     isOnline: c.isOnline,
     coverageRadiusKm: c.coverageRadiusKm,
+    ...(c.latitude !== null && c.longitude !== null
+      ? { latitude: c.latitude, longitude: c.longitude }
+      : {}),
+    ...(c.locationUpdatedAt ? { locationUpdatedAt: c.locationUpdatedAt.toISOString() } : {}),
     registrationStatus: c.registrationStatus,
     subscriptionPlan: c.subscriptionPlan,
     subscriptionState: c.subscriptionState,
