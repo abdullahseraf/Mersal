@@ -18,6 +18,10 @@ export type CustomerTabParamList = {
 
 export type CustomerStackParamList = {
   CustomerTabs: undefined;
+  [ROUTES.D1_JOIN_COURIER]: undefined;
+  [ROUTES.D1_PERSONAL_INFO]: undefined;
+  [ROUTES.D1_UNDER_REVIEW]: undefined;
+  [ROUTES.D1_REJECTED]: undefined;
   [ROUTES.C1_FAVORITE_COURIERS]: undefined;
   [ROUTES.C1_COURIER_PROFILE]: { courierId: string };
   [ROUTES.C2_ROUTE]: undefined;

@@ -57,6 +57,13 @@ export const SettingsScreen: React.FC = () => {
               title="العناوين المحفوظة"
               onPress={() => navigation.navigate(ROUTES.C4_SAVED_ADDRESSES)}
             />
+          ) : null}
+          {role === 'customer' ? (
+            <ListRow
+              icon="document-plus"
+              title="سجّل كمندوب"
+              onPress={() => navigation.navigate(ROUTES.D1_JOIN_COURIER)}
+            />
           ) : (
             <>
               <ListRow

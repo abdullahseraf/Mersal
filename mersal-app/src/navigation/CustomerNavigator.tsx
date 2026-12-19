@@ -27,6 +27,9 @@ import {
   HelpCenterScreen,
   SubmitComplaintScreen,
   LegalScreen,
+  CourierJoinScreen,
+  CourierRegistrationScreen,
+  CourierRegistrationStatusScreen,
 } from '../screens';
 import { MersalBottomNav, BottomNavTabConfig } from '../components';
 
@@ -62,6 +65,10 @@ export const CustomerNavigator: React.FC = () => {
       }}
     >
       <Stack.Screen name="CustomerTabs" component={CustomerTabs} />
+      <Stack.Screen name={ROUTES.D1_JOIN_COURIER} component={CourierJoinScreen as any} />
+      <Stack.Screen name={ROUTES.D1_PERSONAL_INFO} component={CourierRegistrationScreen as any} />
+      <Stack.Screen name={ROUTES.D1_UNDER_REVIEW} component={CourierRegistrationStatusScreen as any} />
+      <Stack.Screen name={ROUTES.D1_REJECTED} component={CourierRegistrationStatusScreen as any} />
       <Stack.Screen name={ROUTES.C1_FAVORITE_COURIERS} component={FavoriteCouriersScreen} />
       <Stack.Screen name={ROUTES.C1_COURIER_PROFILE} component={CourierProfileScreen} />
       <Stack.Screen name={ROUTES.C2_ROUTE} component={CreateOrderRouteScreen} />
