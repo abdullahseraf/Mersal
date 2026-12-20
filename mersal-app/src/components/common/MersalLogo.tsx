@@ -9,15 +9,13 @@ export interface MersalLogoProps {
 }
 
 export const MersalLogo: React.FC<MersalLogoProps> = ({
-  width = 132,
-  height = 158,
+  width = 100,
+  height = 100,
   style,
-}) => {
-  return (
-    <Image
-      source={images.mersalLogo}
-      resizeMode="contain"
-      style={[{ width, height }, style]}
-    />
-  );
-};
+}) => (
+  <Image
+    source={images.mersalLogo}
+    style={[{ width, height }, style]}
+    resizeMode="contain"
+  />
+);
