@@ -24,7 +24,6 @@ enum CourierRegistrationStatus {
 }
 
 enum SubscriptionPlan {
-  weekly
   monthly
 }
 
@@ -59,6 +58,7 @@ model User {
   id        String   @id
   name      String
   phone     String   @unique
+  avatarUrl String?  @map("avatar_url")
   role      UserRole @default(customer)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
 
@@ -91,12 +91,12 @@ model CourierProfile {
   nationalId            String?                   @map("national_id")
   idFrontUrl            String?                   @map("id_front_url")
   idBackUrl             String?                   @map("id_back_url")
-  licenseUrl            String?                   @map("license_url")
   vehiclePhotoUrl       String?                   @map("vehicle_photo_url")
   rejectionReason       String?                   @map("rejection_reason")
   reviewedAt            DateTime?                 @map("reviewed_at") @db.Timestamptz(3)
   subscriptionPlan      SubscriptionPlan          @default(monthly) @map("subscription_plan")
   subscriptionState     SubscriptionState         @default(trial) @map("subscription_state")
+  subscriptionStartsAt  DateTime                  @default(now()) @map("subscription_starts_at") @db.Timestamptz(3)
   subscriptionExpiresAt DateTime                  @map("subscription_expires_at") @db.Timestamptz(3)
 
   user        User       @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -130,7 +130,11 @@ model Order {
   courierId            String?     @map("courier_id")
   status               OrderStatus @default(searching)
   pickupAddress        String      @map("pickup_address")
+  pickupLatitude       Float?      @map("pickup_latitude")
+  pickupLongitude      Float?      @map("pickup_longitude")
   dropoffAddress       String      @map("dropoff_address")
+  dropoffLatitude      Float?      @map("dropoff_latitude")
+  dropoffLongitude     Float?      @map("dropoff_longitude")
   recipientName        String      @map("recipient_name")
   recipientPhone       String      @map("recipient_phone")
   itemType             String      @map("item_type")
@@ -227,4 +231,16 @@ model Favorite {
   @@id([userId, courierId])
   @@index([courierId])
   @@map("favorites")
+}
+
+model PricingConfig {
+  id            String   @id @default("default")
+  smallFareSyp  Decimal  @default(25000) @map("small_fare_syp") @db.Decimal(14, 0)
+  mediumFareSyp Decimal  @default(35000) @map("medium_fare_syp") @db.Decimal(14, 0)
+  largeFareSyp  Decimal  @default(50000) @map("large_fare_syp") @db.Decimal(14, 0)
+  fragileFeeSyp Decimal  @default(5000) @map("fragile_fee_syp") @db.Decimal(14, 0)
+  perKmFeeSyp   Decimal  @default(0) @map("per_km_fee_syp") @db.Decimal(14, 0)
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  @@map("pricing_configs")
 }

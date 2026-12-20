@@ -39,13 +39,13 @@ describe('concurrency & transactional integrity (PostgreSQL)', () => {
 
     customerToken = (await login(nextPhone())).token;
 
-    const createApprovedOnlineCourier = async (plate: string) => {
+    const createApprovedOnlineCourier = async (label: string, plate: string) => {
       const c = await login(nextPhone());
       const reg = await request(app)
         .post(api('/couriers/me/register'))
         .set(auth(c.token))
         .send({
-          fullName: `مندوب ${plate}`,
+          fullName: label,
           nationalId: `NAT-${plate}`,
           vehicleType: 'motorcycle',
           plateNumber: plate,
@@ -64,8 +64,8 @@ describe('concurrency & transactional integrity (PostgreSQL)', () => {
       return c.token;
     };
 
-    courier1Token = await createApprovedOnlineCourier('دمشق 901');
-    courier2Token = await createApprovedOnlineCourier('دمشق 902');
+    courier1Token = await createApprovedOnlineCourier('مندوب أول', 'دمشق 901');
+    courier2Token = await createApprovedOnlineCourier('مندوب ثاني', 'دمشق 902');
   });
 
   it('allows only one courier to accept the same order under concurrent requests', async () => {

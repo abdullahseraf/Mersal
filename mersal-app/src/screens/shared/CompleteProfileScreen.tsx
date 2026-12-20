@@ -16,6 +16,7 @@ import { AuthStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, sizes, spacing } from '../../theme';
 import { errorMessage, mersalApi } from '../../services/api';
+import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
 
 type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S2_COMPLETE_PROFILE>;
 
@@ -30,15 +31,24 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | undefined>();
-  const canSubmit = name.trim().length >= 2 && phone.replace(/\D/g, '').length >= 9 && agreed;
+  const nameValid = isValidLettersOnlyName(name);
+  const canSubmit = nameValid && phone.replace(/\D/g, '').length >= 9 && agreed;
 
   const handleSubmit = async () => {
+    if (!isValidLettersOnlyName(name)) {
+      setError('يرجى إدخال الاسم بالأحرف فقط بدون أرقام أو رموز');
+      return;
+    }
     const clean = phone.replace(/\D/g, '');
     setError(undefined);
     setSending(true);
     try {
-      await mersalApi.auth.sendOtp(clean);
-      navigation.navigate(ROUTES.S2_OTP, { phone: clean, name: name.trim() });
+      await mersalApi.auth.sendOtp(clean, 'register');
+      navigation.navigate(ROUTES.S2_OTP, {
+        phone: clean,
+        name: name.trim(),
+        mode: 'register',
+      });
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -69,7 +79,7 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
               label="الاسم الكامل"
               placeholder="أدخل اسمك الكامل"
               value={name}
-              onChangeText={setName}
+              onChangeText={(t) => setName(stripNonLetters(t))}
             />
           </AnimatedEntrance>
 

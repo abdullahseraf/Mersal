@@ -10,6 +10,9 @@ export function toCourier(c: ServerCourier, isFavorite?: boolean): CourierSummar
     vehicleType: c.vehicleType,
     vehicleModel: c.vehicleModel,
     plateNumber: c.plateNumber,
+    ...(c.latitude !== undefined && c.longitude !== undefined
+      ? { latitude: c.latitude, longitude: c.longitude }
+      : {}),
     ...(isFavorite !== undefined ? { isFavorite } : {}),
   };
 }
@@ -19,7 +22,11 @@ export function toOrder(o: ServerOrder, courier?: CourierSummary): Order {
     id: o.id,
     status: o.status,
     pickupAddress: o.pickupAddress,
+    ...(o.pickupLatitude !== undefined ? { pickupLatitude: o.pickupLatitude } : {}),
+    ...(o.pickupLongitude !== undefined ? { pickupLongitude: o.pickupLongitude } : {}),
     dropoffAddress: o.dropoffAddress,
+    ...(o.dropoffLatitude !== undefined ? { dropoffLatitude: o.dropoffLatitude } : {}),
+    ...(o.dropoffLongitude !== undefined ? { dropoffLongitude: o.dropoffLongitude } : {}),
     itemDescription: o.itemType + (o.notes ? ` · ${o.notes}` : ''),
     priceSyp: o.totalPriceSyp,
     paymentMethod: 'cash',

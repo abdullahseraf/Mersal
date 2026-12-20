@@ -28,6 +28,8 @@ export const CourierHomeScreen: React.FC = () => {
   const [isOnline, setIsOnline] = useState(false);
   const [onlineBusy, setOnlineBusy] = useState(true);
   const [onlineError, setOnlineError] = useState<string>();
+  const [subExpired, setSubExpired] = useState(false);
+  const [courierCoords, setCourierCoords] = useState({ latitude: 33.5138, longitude: 36.2765 });
   const [totalSyp, setTotalSyp] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [latestDelivered, setLatestDelivered] = useState<CourierOrder | null>(null);
@@ -59,7 +61,14 @@ export const CourierHomeScreen: React.FC = () => {
     try {
       const res = await mersalApi.courier.availableOrders();
       setAvailable(res.orders);
-    } catch {
+      setSubExpired(false);
+    } catch (err) {
+      const msg = errorMessage(err);
+      if (msg.includes('اشتراكك')) {
+        setSubExpired(true);
+        setIsOnline(false);
+        setOnlineError(msg);
+      }
       setAvailable([]);
     }
   }, []);
@@ -97,8 +106,23 @@ export const CourierHomeScreen: React.FC = () => {
 
   useEffect(() => {
     if (!isOnline) return;
+    const pushLocation = async () => {
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (!perm.granted) return;
+        const pos = await Location.getCurrentPositionAsync({});
+        setCourierCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
+        await mersalApi.courier.updateLocation(pos.coords.latitude, pos.coords.longitude);
+      } catch {
+        // Ignore transient GPS errors
+      }
+    };
+    pushLocation();
     loadAvailable();
-    const id = setInterval(loadAvailable, 5000);
+    const id = setInterval(() => {
+      loadAvailable();
+      pushLocation();
+    }, 8000);
     return () => clearInterval(id);
   }, [isOnline, loadAvailable]);
 
@@ -223,19 +247,58 @@ export const CourierHomeScreen: React.FC = () => {
         {/* Courier Coverage Map */}
         <AnimatedEntrance delay={100}>
           <View style={styles.mapCard}>
-            <ImageBackground source={images.cityMapBg} resizeMode="cover" style={styles.mapBg}>
-              <View style={styles.mapOverlay}>
-                <View style={styles.coverageOuter}>
-                  <Animated.View
-                    style={[
-                      styles.coverageInner,
-                      { transform: [{ scale: pulseScale }], opacity: pulseOpacity },
-                    ]}
-                  />
-                  <View style={styles.courierDot}>
-                    <View style={styles.courierDotCore} />
-                  </View>
-                </View>
+            <View style={styles.mapBg}>
+              {Platform.OS !== 'web' && (
+                <MapView
+                  style={StyleSheet.absoluteFill}
+                  region={{
+                    latitude: courierCoords.latitude,
+                    longitude: courierCoords.longitude,
+                    latitudeDelta: 0.045,
+                    longitudeDelta: 0.045,
+                  }}
+                  userInterfaceStyle="dark"
+                >
+                  <Marker coordinate={courierCoords} title="موقعك الحالي">
+                    <MapMarker type="courier" />
+                  </Marker>
+                  {activeAssigned?.pickupLatitude && activeAssigned?.pickupLongitude ? (
+                    <Marker
+                      coordinate={{
+                        latitude: activeAssigned.pickupLatitude,
+                        longitude: activeAssigned.pickupLongitude,
+                      }}
+                      title={`استلام: ${activeAssigned.pickupAddress}`}
+                    >
+                      <MapMarker type="pickup" />
+                    </Marker>
+                  ) : null}
+                  {activeAssigned?.dropoffLatitude && activeAssigned?.dropoffLongitude ? (
+                    <Marker
+                      coordinate={{
+                        latitude: activeAssigned.dropoffLatitude,
+                        longitude: activeAssigned.dropoffLongitude,
+                      }}
+                      title={`تسليم: ${activeAssigned.dropoffAddress}`}
+                    >
+                      <MapMarker type="dropoff" />
+                    </Marker>
+                  ) : null}
+                  {!activeAssigned &&
+                    available.map((o) =>
+                      o.pickupLatitude && o.pickupLongitude ? (
+                        <Marker
+                          key={o.id}
+                          coordinate={{ latitude: o.pickupLatitude, longitude: o.pickupLongitude }}
+                          title={`طلب متاح: ${o.pickupAddress}`}
+                        >
+                          <MapMarker type="pickup" />
+                        </Marker>
+                      ) : null
+                    )}
+                </MapView>
+              )}
+              <View pointerEvents="box-none" style={styles.mapOverlay}>
 
                 <TouchableOpacity
                   activeOpacity={0.85}
@@ -288,15 +351,17 @@ export const CourierHomeScreen: React.FC = () => {
                     ]}
                   />
                   <MersalText variant="caption" color={colors.text.primary}>
-                    {activeAssigned
-                      ? 'لديك طلب نشط — اضغط للمتابعة'
-                      : isOnline
-                        ? `متاح (${available.length} طلبات)`
-                        : 'الاستقبال متوقف'}
+                    {subExpired
+                      ? 'الاشتراك الشهري منتهٍ'
+                      : activeAssigned
+                        ? 'لديك طلب نشط — اضغط للمتابعة'
+                        : isOnline
+                          ? `متاح (${available.length} طلبات)`
+                          : 'الاستقبال متوقف'}
                   </MersalText>
                 </TouchableOpacity>
               </View>
-            </ImageBackground>
+            </View>
           </View>
         </AnimatedEntrance>
 

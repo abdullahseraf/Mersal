@@ -25,7 +25,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S2_OTP>;
  */
 export const OtpScreen: React.FC<Props> = ({ route }) => {
   const insets = useSafeAreaInsets();
-  const { phone, name } = route.params;
+  const { phone, name, avatarUrl, mode = 'auto' } = route.params;
   const { signIn } = useApp();
   const [verifying, setVerifying] = useState(false);
   const [code, setCode] = useState('');
@@ -46,7 +46,11 @@ export const OtpScreen: React.FC<Props> = ({ route }) => {
     setError(undefined);
     setVerifying(true);
     try {
-      const { token, user } = await mersalApi.auth.verifyOtp(phone, code, name);
+      const { token, user } = await mersalApi.auth.verifyOtp(phone, code, {
+        name,
+        avatarUrl,
+        mode,
+      });
       // The navigator switches to the app as soon as the user is set.
       await signIn(token, user);
     } catch (err) {
@@ -58,7 +62,7 @@ export const OtpScreen: React.FC<Props> = ({ route }) => {
   const handleResend = async () => {
     setError(undefined);
     try {
-      await mersalApi.auth.sendOtp(phone);
+      await mersalApi.auth.sendOtp(phone, mode);
       setSeconds(APP_CONFIG.otpResendSeconds);
     } catch (err) {
       setError(errorMessage(err));

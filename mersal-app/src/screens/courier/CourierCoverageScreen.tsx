@@ -1,7 +1,8 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { ScrollView, View, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import * as Location from 'expo-location';
 import {
   AnimatedEntrance,
   AppHeader,
@@ -25,7 +26,7 @@ const RADII: { label: string; km: number }[] = [
 ];
 
 /**
- * D5.3 نطاق الاستقبال
+ * D5.3 نطاق الاستقبال — Syncs coverageRadiusKm and GPS location with backend
  */
 export const CourierCoverageScreen: React.FC = () => {
   const navigation = useNavigation();
@@ -34,11 +35,32 @@ export const CourierCoverageScreen: React.FC = () => {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | undefined>();
 
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.courier
+        .status()
+        .then((res) => {
+          const match = RADII.find((r) => r.km === res.coverageRadiusKm);
+          if (match) setSelected(match);
+        })
+        .catch(() => {});
+    }, [])
+  );
+
   const handleSave = async () => {
     setSaving(true);
     setError(undefined);
     try {
       await mersalApi.courier.coverage(selected.km);
+      try {
+        const perm = await Location.getForegroundPermissionsAsync();
+        if (perm.granted) {
+          const pos = await Location.getCurrentPositionAsync({});
+          await mersalApi.courier.updateLocation(pos.coords.latitude, pos.coords.longitude);
+        }
+      } catch {
+        // Ignore if GPS unavailable
+      }
       haptics.success();
       navigation.goBack();
     } catch (err) {
@@ -65,7 +87,7 @@ export const CourierCoverageScreen: React.FC = () => {
         <AnimatedEntrance delay={70} style={styles.section}>
           <SectionHeader title="اختر نطاق استقبال الطلبات" />
           <MersalText variant="bodyMedium" color="rgba(152, 162, 179, 1)">
-            ستصلك إشعارات الطلبات الجديدة ضمن مسافة {selected.label} من موقعك الحالي.
+            ستظهر لك الطلبات الجديدة ضمن مسافة {selected.label} من موقعك الحالي.
           </MersalText>
           <View style={styles.chips}>
             {RADII.map((r) => (

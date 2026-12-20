@@ -41,6 +41,7 @@ function createSeedData(): DatabaseSchema {
         registrationStatus: 'approved',
         subscriptionPlan: 'monthly',
         subscriptionState: 'active',
+        subscriptionStartsAt: now,
         subscriptionExpiresAt: new Date(Date.now() + 12 * 86400 * 1000).toISOString(),
       },
       {
@@ -58,6 +59,7 @@ function createSeedData(): DatabaseSchema {
         registrationStatus: 'approved',
         subscriptionPlan: 'monthly',
         subscriptionState: 'active',
+        subscriptionStartsAt: now,
         subscriptionExpiresAt: new Date(Date.now() + 20 * 86400 * 1000).toISOString(),
       },
       {
@@ -73,8 +75,9 @@ function createSeedData(): DatabaseSchema {
         isOnline: false,
         coverageRadiusKm: 10,
         registrationStatus: 'approved',
-        subscriptionPlan: 'weekly',
+        subscriptionPlan: 'monthly',
         subscriptionState: 'active',
+        subscriptionStartsAt: now,
         subscriptionExpiresAt: new Date(Date.now() + 5 * 86400 * 1000).toISOString(),
       },
     ],

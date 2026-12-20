@@ -13,6 +13,7 @@ import notificationRoutes from './routes/notifications';
 import supportRoutes from './routes/support';
 import adminRoutes from './routes/admin';
 import eventsRoutes from './routes/events';
+import pricingRoutes from './routes/pricing';
 import { errorHandler } from './middleware/error';
 
 export interface AppOptions {
@@ -38,6 +39,8 @@ export function createApp(options: AppOptions = {}) {
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins.length > 0 ? env.corsOrigins : false }));
   app.use('/api/v1/couriers/me/documents', express.json({ limit: '1500kb' }));
+  app.use('/api/v1/users/me', express.json({ limit: '1000kb' }));
+  app.use('/api/v1/auth/verify-otp', express.json({ limit: '1000kb' }));
   app.use(express.json({ limit: '20kb' }));
   app.use(morgan(env.isProduction ? 'combined' : 'dev'));
   app.use(limiter(15 * 60 * 1000, 600));
@@ -60,6 +63,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/support', supportRoutes);
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/events', eventsRoutes);
+  app.use('/api/v1/pricing', pricingRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint not found' });

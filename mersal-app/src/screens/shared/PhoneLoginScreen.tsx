@@ -14,7 +14,7 @@ import { AnimatedEntrance, AuthBrandHeader, MersalButton, MersalPhoneInput, Mers
 import { AuthStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, sizes, spacing } from '../../theme';
-import { errorMessage, mersalApi } from '../../services/api';
+import { errorMessage, mersalApi, ApiError } from '../../services/api';
 
 type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S2_PHONE_LOGIN>;
 
@@ -25,6 +25,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const [phone, setPhone] = useState('');
   const [error, setError] = useState<string | undefined>();
+  const [unregistered, setUnregistered] = useState(false);
   const [sending, setSending] = useState(false);
 
   const handleSendCode = async () => {
@@ -34,11 +35,15 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
       return;
     }
     setError(undefined);
+    setUnregistered(false);
     setSending(true);
     try {
-      await mersalApi.auth.sendOtp(clean);
-      navigation.navigate(ROUTES.S2_OTP, { phone: clean });
+      await mersalApi.auth.sendOtp(clean, 'login');
+      navigation.navigate(ROUTES.S2_OTP, { phone: clean, mode: 'login' });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        setUnregistered(true);
+      }
       setError(errorMessage(err));
     } finally {
       setSending(false);
@@ -94,7 +99,15 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
             </MersalText>
           </TouchableOpacity>
 
-          <MersalButton title="إرسال الرمز" onPress={handleSendCode} loading={sending} />
+          <MersalButton
+            title={unregistered ? 'الانتقال لإنشاء حساب جديد' : 'إرسال الرمز'}
+            onPress={
+              unregistered
+                ? () => navigation.navigate(ROUTES.S2_COMPLETE_PROFILE, { phone })
+                : handleSendCode
+            }
+            loading={sending}
+          />
         </AnimatedEntrance>
       </ScrollView>
     </KeyboardAvoidingView>

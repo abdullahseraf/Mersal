@@ -11,6 +11,8 @@ import {
   Eye,
   X,
   FileCheck2,
+  CalendarClock,
+  BadgeDollarSign,
 } from 'lucide-react';
 import {
   adminApi,
@@ -18,13 +20,14 @@ import {
   AdminComplaint,
   AdminCourier,
   AdminOrder,
+  AdminPricing,
   AdminStats,
   AdminUser,
   getStoredToken,
   setStoredToken,
 } from './api';
 
-type Section = 'overview' | 'orders' | 'couriers' | 'complaints' | 'users';
+type Section = 'overview' | 'orders' | 'couriers' | 'subscriptions' | 'pricing' | 'complaints' | 'users';
 
 const STATUS_LABELS: Record<string, { label: string; cls: string }> = {
   searching: { label: 'قيد البحث', cls: 'badge-info' },
@@ -121,6 +124,15 @@ export const App: React.FC = () => {
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [assignCourierId, setAssignCourierId] = useState('');
   const [complaintNotes, setComplaintNotes] = useState<Record<string, string>>({});
+  const [pricing, setPricing] = useState<AdminPricing | null>(null);
+  const [pricingForm, setPricingForm] = useState({
+    smallFareSyp: '25000',
+    mediumFareSyp: '35000',
+    largeFareSyp: '50000',
+    fragileFeeSyp: '5000',
+    perKmFeeSyp: '0',
+  });
+  const [subDates, setSubDates] = useState<Record<string, string>>({});
 
   useEffect(() => {
     if (!notice) return;
@@ -147,18 +159,27 @@ export const App: React.FC = () => {
   const loadAll = async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [s, o, c, u, cmp] = await Promise.all([
+      const [s, o, c, u, cmp, pr] = await Promise.all([
         adminApi.stats(),
         adminApi.orders(),
         adminApi.couriers(),
         adminApi.users(),
         adminApi.complaints(),
+        adminApi.pricing(),
       ]);
       setStats(s);
       setOrders(o.orders);
       setCouriers(c.couriers);
       setUsers(u.users);
       setComplaints(cmp.complaints);
+      setPricing(pr.pricing);
+      setPricingForm({
+        smallFareSyp: String(pr.pricing.smallFareSyp),
+        mediumFareSyp: String(pr.pricing.mediumFareSyp),
+        largeFareSyp: String(pr.pricing.largeFareSyp),
+        fragileFeeSyp: String(pr.pricing.fragileFeeSyp),
+        perKmFeeSyp: String(pr.pricing.perKmFeeSyp),
+      });
       if (selectedCourier) {
         setSelectedCourier(c.couriers.find((x) => x.id === selectedCourier.id) ?? null);
       }
@@ -228,7 +249,11 @@ export const App: React.FC = () => {
       <div className="login-page">
         <form className="login-card" onSubmit={handleLogin}>
           <div className="brand-row">
-            <div className="brand-badge">م</div>
+            <img
+              src="/mersal-logo.png"
+              alt="شعار مرسال"
+              style={{ width: 44, height: 44, borderRadius: 12, objectFit: 'cover' }}
+            />
             <div>
               <h2>لوحة تحكم مرسال</h2>
               <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
@@ -279,7 +304,11 @@ export const App: React.FC = () => {
     <div className="layout">
       <aside className="sidebar">
         <div className="brand-row">
-          <div className="brand-badge">م</div>
+          <img
+            src="/mersal-logo.png"
+            alt="شعار مرسال"
+            style={{ width: 42, height: 42, borderRadius: 12, objectFit: 'cover' }}
+          />
           <div>
             <h3>مرسال Admin</h3>
             <span style={{ fontSize: 12, color: 'var(--lime)' }}>مركز التحكم والمراجعة</span>
@@ -307,6 +336,20 @@ export const App: React.FC = () => {
           >
             <Truck size={18} />
             المندوبون والوثائق ({couriers.length})
+          </button>
+          <button
+            className={`nav-item ${section === 'subscriptions' ? 'active' : ''}`}
+            onClick={() => changeSection('subscriptions')}
+          >
+            <CalendarClock size={18} />
+            الاشتراكات الشهرية
+          </button>
+          <button
+            className={`nav-item ${section === 'pricing' ? 'active' : ''}`}
+            onClick={() => changeSection('pricing')}
+          >
+            <BadgeDollarSign size={18} />
+            إعدادات التسعير
           </button>
           <button
             className={`nav-item ${section === 'complaints' ? 'active' : ''}`}
@@ -338,10 +381,14 @@ export const App: React.FC = () => {
               : section === 'orders'
                 ? 'إدارة الطلبات والتعيين'
                 : section === 'couriers'
-                  ? 'مراجعة الوثائق والمندوبون والاشتراكات'
-                  : section === 'complaints'
-                    ? 'مركز الشكاوى وبلاغات الطلبات'
-                    : 'المستخدمون المسجلون'}
+                  ? 'مراجعة الوثائق والمندوبون'
+                  : section === 'subscriptions'
+                    ? 'إدارة الاشتراكات الشهرية'
+                    : section === 'pricing'
+                      ? 'إعدادات أجور التوصيل'
+                      : section === 'complaints'
+                        ? 'مركز الشكاوى وبلاغات الطلبات'
+                        : 'المستخدمون المسجلون'}
           </h2>
           <div className="actions-row">
             <button
@@ -685,7 +732,7 @@ export const App: React.FC = () => {
                     };
                     const approved = c.registrationStatus === 'approved';
                     const hasDocs = Boolean(
-                      c.idFrontUrl || c.idBackUrl || c.licenseUrl || c.vehiclePhotoUrl
+                      c.idFrontUrl || c.idBackUrl || c.vehiclePhotoUrl
                     );
                     return (
                       <tr key={c.id}>
@@ -777,6 +824,250 @@ export const App: React.FC = () => {
             </div>
           );
         })()}
+
+        {section === 'subscriptions' && (() => {
+          const list = couriers.filter((c) =>
+            matches(query, c.name, c.userPhone, c.plateNumber, c.subscriptionState)
+          );
+          const rows = list.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+          return (
+            <div className="panel">
+              <div className="toolbar-row">
+                <h3>الاشتراكات الشهرية للمندوبين ({list.length})</h3>
+                <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+                  نظام الباقة الشهرية فقط · يتم إيقاف استقبال الطلبات تلقائياً عند انتهاء الاشتراك
+                </span>
+              </div>
+              <table>
+                <thead>
+                  <tr>
+                    <th>المندوب</th>
+                    <th>الحالة</th>
+                    <th>بداية الاشتراك</th>
+                    <th>انتهاء الاشتراك</th>
+                    <th>تعديل التاريخ / الحالة</th>
+                    <th>تجديد سريع</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((c) => {
+                    const sub = SUBSCRIPTION_LABELS[c.subscriptionState] ?? {
+                      label: c.subscriptionState,
+                      cls: 'badge-info',
+                    };
+                    const currentDateVal =
+                      subDates[c.id] ?? c.subscriptionExpiresAt.slice(0, 10);
+                    return (
+                      <tr key={c.id}>
+                        <td>
+                          <div>{c.name}</div>
+                          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }} dir="ltr">
+                            {c.userPhone ?? '—'}
+                          </div>
+                        </td>
+                        <td>
+                          <span className={`badge ${sub.cls}`}>{sub.label}</span>
+                        </td>
+                        <td>{formatDate(c.subscriptionStartsAt)}</td>
+                        <td>{formatDate(c.subscriptionExpiresAt)}</td>
+                        <td>
+                          <div className="actions-row" style={{ alignItems: 'center' }}>
+                            <input
+                              type="date"
+                              className="input"
+                              style={{ height: 34, fontSize: 12 }}
+                              value={currentDateVal}
+                              onChange={(e) =>
+                                setSubDates((prev) => ({ ...prev, [c.id]: e.target.value }))
+                              }
+                            />
+                            <button
+                              className="btn-outline"
+                              disabled={busy !== null}
+                              onClick={() =>
+                                runAction(
+                                  `sub-date-${c.id}`,
+                                  () =>
+                                    adminApi.updateCourier(c.id, {
+                                      subscriptionExpiresAt: new Date(
+                                        `${currentDateVal}T23:59:59.000Z`
+                                      ).toISOString(),
+                                      subscriptionState:
+                                        new Date(`${currentDateVal}T23:59:59.000Z`).getTime() >
+                                        Date.now()
+                                          ? 'active'
+                                          : 'expired',
+                                    }),
+                                  'تم تحديث تاريخ انتهاء الاشتراك'
+                                )
+                              }
+                            >
+                              حفظ التاريخ
+                            </button>
+                            <select
+                              className="select"
+                              value={c.subscriptionState}
+                              disabled={busy !== null}
+                              onChange={(e) =>
+                                runAction(
+                                  `sub-st-${c.id}`,
+                                  () =>
+                                    adminApi.updateCourier(c.id, {
+                                      subscriptionState: e.target.value as
+                                        | 'trial'
+                                        | 'active'
+                                        | 'expired',
+                                    }),
+                                  'تم تحديث حالة الاشتراك'
+                                )
+                              }
+                            >
+                              <option value="trial">تجريبي</option>
+                              <option value="active">فعّال</option>
+                              <option value="expired">منتهٍ</option>
+                            </select>
+                          </div>
+                        </td>
+                        <td>
+                          <div className="actions-row">
+                            <button
+                              className="btn-outline btn-success"
+                              disabled={busy !== null}
+                              onClick={() =>
+                                runAction(
+                                  `sub-30-${c.id}`,
+                                  () => adminApi.updateCourier(c.id, { extendDays: 30 }),
+                                  `تم تفعيل/تجديد اشتراك ${c.name} شهرياً (30 يوماً)`
+                                )
+                              }
+                            >
+                              تفعيل شهر (+30 يوم)
+                            </button>
+                            <button
+                              className="btn-outline btn-danger"
+                              disabled={busy !== null || c.subscriptionState === 'expired'}
+                              onClick={() =>
+                                runAction(
+                                  `sub-exp-${c.id}`,
+                                  () =>
+                                    adminApi.updateCourier(c.id, {
+                                      subscriptionState: 'expired',
+                                    }),
+                                  'تم إنهاء الاشتراك وإيقاف المندوب'
+                                )
+                              }
+                            >
+                              إنهاء
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              <Pager page={page} total={list.length} onPage={setPage} />
+            </div>
+          );
+        })()}
+
+        {section === 'pricing' && (
+          <div className="panel" style={{ maxWidth: 640 }}>
+            <h3>إعدادات أجور التوصيل (بالليرة السورية)</h3>
+            <p style={{ fontSize: 13, color: 'var(--text-secondary)', marginBottom: 16 }}>
+              أي تعديل يتم حفظه هنا ينعكس فوراً على جميع الطلبات الجديدة في التطبيق دون الحاجة لإعادة نشره.
+            </p>
+            <div className="detail-grid">
+              <div className="field">
+                <label>أجرة الطرد الصغير (ل.س)</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={pricingForm.smallFareSyp}
+                  onChange={(e) =>
+                    setPricingForm((p) => ({ ...p, smallFareSyp: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>أجرة الطرد المتوسط (ل.س)</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={pricingForm.mediumFareSyp}
+                  onChange={(e) =>
+                    setPricingForm((p) => ({ ...p, mediumFareSyp: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>أجرة الطرد الكبير (ل.س)</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={pricingForm.largeFareSyp}
+                  onChange={(e) =>
+                    setPricingForm((p) => ({ ...p, largeFareSyp: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>رسوم الغرض القابل للكسر (ل.س)</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={pricingForm.fragileFeeSyp}
+                  onChange={(e) =>
+                    setPricingForm((p) => ({ ...p, fragileFeeSyp: e.target.value }))
+                  }
+                />
+              </div>
+              <div className="field">
+                <label>أجرة إضافية لكل كيلومتر (ل.س — 0 للتسعير الثابت)</label>
+                <input
+                  type="number"
+                  min={0}
+                  className="input"
+                  value={pricingForm.perKmFeeSyp}
+                  onChange={(e) =>
+                    setPricingForm((p) => ({ ...p, perKmFeeSyp: e.target.value }))
+                  }
+                />
+              </div>
+            </div>
+            {pricing && (
+              <p style={{ fontSize: 12, color: 'var(--text-secondary)', marginTop: 12 }}>
+                آخر تحديث: {formatDate(pricing.updatedAt)}
+              </p>
+            )}
+            <div className="actions-row" style={{ marginTop: 16 }}>
+              <button
+                className="btn-primary"
+                disabled={busy !== null}
+                onClick={() =>
+                  runAction(
+                    'save-pricing',
+                    () =>
+                      adminApi.updatePricing({
+                        smallFareSyp: Number(pricingForm.smallFareSyp) || 0,
+                        mediumFareSyp: Number(pricingForm.mediumFareSyp) || 0,
+                        largeFareSyp: Number(pricingForm.largeFareSyp) || 0,
+                        fragileFeeSyp: Number(pricingForm.fragileFeeSyp) || 0,
+                        perKmFeeSyp: Number(pricingForm.perKmFeeSyp) || 0,
+                      }),
+                    'تم حفظ إعدادات التسعير وتطبيقها على الطلبات الجديدة'
+                  )
+                }
+              >
+                حفظ إعدادات التسعير
+              </button>
+            </div>
+          </div>
+        )}
 
         {section === 'complaints' && (() => {
           const list = complaints.filter(
@@ -1019,7 +1310,6 @@ export const App: React.FC = () => {
                 {[
                   { title: 'الهوية (الوجه الأمامي)', url: selectedCourier.idFrontUrl },
                   { title: 'الهوية (الوجه الخلفي)', url: selectedCourier.idBackUrl },
-                  { title: 'رخصة القيادة', url: selectedCourier.licenseUrl },
                   { title: 'صورة المركبة', url: selectedCourier.vehiclePhotoUrl },
                 ].map((doc) => (
                   <div className="doc-card" key={doc.title}>

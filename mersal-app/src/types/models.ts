@@ -37,6 +37,8 @@ export interface CourierSummary {
   vehicleType: 'motorcycle' | 'car' | 'bicycle';
   vehicleModel?: string;
   plateNumber?: string;
+  latitude?: number;
+  longitude?: number;
   isFavorite?: boolean;
 }
 
@@ -44,7 +46,11 @@ export interface Order {
   id: string;
   status: OrderStatus;
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   itemDescription: string;
   priceSyp: number;
   paymentMethod: PaymentMethod;

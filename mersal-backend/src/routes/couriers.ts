@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { imageDataUrl, lettersOnlyName } from '../lib/validation';
 import {
   AuthenticatedRequest,
   requireApprovedCourier,
@@ -45,15 +46,14 @@ router.get('/favorites', async (req: AuthenticatedRequest, res, next) => {
 // ---- courier self-service (/me/...) -- declared before /:id ----
 
 const registerCourierSchema = z.object({
-  fullName: z.string().trim().min(2).max(60),
+  fullName: lettersOnlyName,
   nationalId: z.string().trim().min(5).max(30),
   vehicleType: z.enum(['motorcycle', 'car', 'bicycle']),
   vehicleModel: z.string().trim().min(2).max(60).default('هونداي 150cc'),
   plateNumber: z.string().trim().min(3).max(30),
-  idFrontUrl: z.string().trim().max(500).optional(),
-  idBackUrl: z.string().trim().max(500).optional(),
-  licenseUrl: z.string().trim().max(500).optional(),
-  vehiclePhotoUrl: z.string().trim().max(500).optional(),
+  idFrontUrl: imageDataUrl.optional(),
+  idBackUrl: imageDataUrl.optional(),
+  vehiclePhotoUrl: imageDataUrl.optional(),
 });
 
 router.post('/me/register', async (req: AuthenticatedRequest, res, next) => {
@@ -68,9 +68,25 @@ router.post('/me/register', async (req: AuthenticatedRequest, res, next) => {
 
 router.get('/me/registration', async (req: AuthenticatedRequest, res, next) => {
   try {
-    const courier = await courierRepository.findByUserId(req.user!.id);
+    const courier = await courierRepository.getMyDetail(req.user!.id);
     if (!courier) throw new HttpError(404, 'لا يوجد طلب تسجيل');
-    res.json({ registrationStatus: courier.registrationStatus, isOnline: courier.isOnline });
+    res.json({
+      registrationStatus: courier.registrationStatus,
+      isOnline: courier.isOnline,
+      rejectionReason: courier.rejectionReason,
+      vehicleType: courier.vehicleType,
+      vehicleModel: courier.vehicleModel,
+      plateNumber: courier.plateNumber,
+      coverageRadiusKm: courier.coverageRadiusKm,
+      subscriptionPlan: courier.subscriptionPlan,
+      subscriptionState: courier.subscriptionState,
+      subscriptionStartsAt: courier.subscriptionStartsAt,
+      subscriptionExpiresAt: courier.subscriptionExpiresAt,
+      nationalId: courier.nationalId,
+      idFrontUrl: courier.idFrontUrl,
+      idBackUrl: courier.idBackUrl,
+      vehiclePhotoUrl: courier.vehiclePhotoUrl,
+    });
   } catch (err) {
     next(err);
   }
@@ -79,12 +95,29 @@ router.get('/me/registration', async (req: AuthenticatedRequest, res, next) => {
 router.patch('/me/online', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
   try {
     const { isOnline } = z.object({ isOnline: z.boolean() }).parse(req.body);
-    const courier = req.courier!;
+    const courier = await courierRepository.syncSubscriptionExpiry(req.courier!);
     if (isOnline && courier.subscriptionState === 'expired') {
-      throw new HttpError(402, 'اشتراكك منتهٍ، جدّده للعمل');
+      throw new HttpError(402, 'اشتراكك الشهري منتهٍ، جدّده للعمل');
     }
     const updatedOnline = await courierRepository.setOnline(courier.id, isOnline);
     res.json({ isOnline: updatedOnline });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/me/vehicle', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const patch = z
+      .object({
+        vehicleType: z.enum(['motorcycle', 'car', 'bicycle']).optional(),
+        vehicleModel: z.string().trim().min(2).max(60).optional(),
+        plateNumber: z.string().trim().min(3).max(30).optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const courier = await courierRepository.updateVehicle(req.courier!.id, patch);
+    res.json({ courier });
   } catch (err) {
     next(err);
   }
@@ -131,7 +164,6 @@ router.post('/me/documents', async (req: AuthenticatedRequest, res, next) => {
       .object({
         idFrontUrl: docDataUrl,
         idBackUrl: docDataUrl,
-        licenseUrl: docDataUrl,
         vehiclePhotoUrl: docDataUrl,
       })
       .strict()
@@ -156,13 +188,18 @@ router.get('/me/earnings', requireApprovedCourier, async (req: AuthenticatedRequ
   }
 });
 
-router.get('/me/subscription', requireApprovedCourier, (req: AuthenticatedRequest, res) => {
-  const courier = req.courier!;
-  res.json({
-    plan: courier.subscriptionPlan,
-    state: courier.subscriptionState,
-    expiresAt: courier.subscriptionExpiresAt,
-  });
+router.get('/me/subscription', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const courier = await courierRepository.syncSubscriptionExpiry(req.courier!);
+    res.json({
+      plan: courier.subscriptionPlan,
+      state: courier.subscriptionState,
+      startsAt: courier.subscriptionStartsAt,
+      expiresAt: courier.subscriptionExpiresAt,
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 // Renewal used to be free for anyone. Until a payment provider is integrated,

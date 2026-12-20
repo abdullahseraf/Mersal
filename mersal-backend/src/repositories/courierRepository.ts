@@ -12,13 +12,14 @@ export interface RegisterCourierInput {
   plateNumber: string;
   idFrontUrl?: string;
   idBackUrl?: string;
-  licenseUrl?: string;
   vehiclePhotoUrl?: string;
 }
 
 export interface AdminCourierPatch {
   registrationStatus?: CourierProfileRecord['registrationStatus'];
   subscriptionState?: CourierProfileRecord['subscriptionState'];
+  subscriptionStartsAt?: string;
+  subscriptionExpiresAt?: string;
   isOnline?: boolean;
   extendDays?: number;
   rejectionReason?: string;
@@ -28,7 +29,6 @@ export interface AdminCourierDetail extends CourierProfileRecord {
   nationalId?: string;
   idFrontUrl?: string;
   idBackUrl?: string;
-  licenseUrl?: string;
   vehiclePhotoUrl?: string;
   rejectionReason?: string;
   reviewedAt?: string;
@@ -69,7 +69,6 @@ export const courierRepository = {
       ...(c.nationalId ? { nationalId: c.nationalId } : {}),
       ...(c.idFrontUrl ? { idFrontUrl: c.idFrontUrl } : {}),
       ...(c.idBackUrl ? { idBackUrl: c.idBackUrl } : {}),
-      ...(c.licenseUrl ? { licenseUrl: c.licenseUrl } : {}),
       ...(c.vehiclePhotoUrl ? { vehiclePhotoUrl: c.vehiclePhotoUrl } : {}),
       ...(c.rejectionReason ? { rejectionReason: c.rejectionReason } : {}),
       ...(c.reviewedAt ? { reviewedAt: c.reviewedAt.toISOString() } : {}),
@@ -100,8 +99,15 @@ export const courierRepository = {
       if (existing?.registrationStatus === 'approved') {
         throw new HttpError(409, 'حسابك معتمد مسبقاً، تواصل مع الدعم لتعديل البيانات');
       }
+      if (existing?.registrationStatus === 'underReview') {
+        throw new HttpError(
+          409,
+          'طلبك قيد المراجعة حالياً، لا يمكن إرسال طلب جديد حتى تصدر الإدارة قرارها'
+        );
+      }
 
       if (!existing) {
+        const now = new Date();
         const created = await tx.courierProfile.create({
           data: {
             id: newId('c'),
@@ -110,7 +116,6 @@ export const courierRepository = {
             nationalId: input.nationalId,
             idFrontUrl: input.idFrontUrl,
             idBackUrl: input.idBackUrl,
-            licenseUrl: input.licenseUrl,
             vehiclePhotoUrl: input.vehiclePhotoUrl,
             rating: 5.0,
             ratingCount: 0,
@@ -123,7 +128,8 @@ export const courierRepository = {
             registrationStatus: 'underReview',
             subscriptionPlan: 'monthly',
             subscriptionState: 'trial',
-            subscriptionExpiresAt: new Date(Date.now() + 7 * 86400 * 1000),
+            subscriptionStartsAt: now,
+            subscriptionExpiresAt: new Date(now.getTime() + 7 * 86400 * 1000),
           },
         });
         return toCourierRecord(created);
@@ -136,7 +142,6 @@ export const courierRepository = {
           nationalId: input.nationalId,
           ...(input.idFrontUrl !== undefined ? { idFrontUrl: input.idFrontUrl } : {}),
           ...(input.idBackUrl !== undefined ? { idBackUrl: input.idBackUrl } : {}),
-          ...(input.licenseUrl !== undefined ? { licenseUrl: input.licenseUrl } : {}),
           ...(input.vehiclePhotoUrl !== undefined
             ? { vehiclePhotoUrl: input.vehiclePhotoUrl }
             : {}),
@@ -187,7 +192,6 @@ export const courierRepository = {
     docs: {
       idFrontUrl?: string;
       idBackUrl?: string;
-      licenseUrl?: string;
       vehiclePhotoUrl?: string;
     }
   ): Promise<CourierProfileRecord> {
@@ -196,16 +200,64 @@ export const courierRepository = {
     if (existing.registrationStatus === 'approved') {
       throw new HttpError(409, 'حسابك معتمد مسبقاً، تواصل مع الدعم لتعديل الوثائق');
     }
+    if (existing.registrationStatus === 'underReview') {
+      throw new HttpError(409, 'طلبك قيد المراجعة حالياً، لا يمكن تعديل الوثائق الآن');
+    }
     const updated = await prisma.courierProfile.update({
       where: { userId },
       data: {
         ...(docs.idFrontUrl !== undefined ? { idFrontUrl: docs.idFrontUrl } : {}),
         ...(docs.idBackUrl !== undefined ? { idBackUrl: docs.idBackUrl } : {}),
-        ...(docs.licenseUrl !== undefined ? { licenseUrl: docs.licenseUrl } : {}),
         ...(docs.vehiclePhotoUrl !== undefined ? { vehiclePhotoUrl: docs.vehiclePhotoUrl } : {}),
       },
     });
     return toCourierRecord(updated);
+  },
+
+  async updateVehicle(
+    courierId: string,
+    patch: {
+      vehicleType?: CourierProfileRecord['vehicleType'];
+      vehicleModel?: string;
+      plateNumber?: string;
+    }
+  ): Promise<CourierProfileRecord> {
+    const updated = await prisma.courierProfile.update({
+      where: { id: courierId },
+      data: patch,
+    });
+    return toCourierRecord(updated);
+  },
+
+  async syncSubscriptionExpiry(courier: CourierProfileRecord): Promise<CourierProfileRecord> {
+    const expiredByDate = new Date(courier.subscriptionExpiresAt).getTime() <= Date.now();
+    if (!expiredByDate) return courier;
+    if (courier.subscriptionState === 'expired' && !courier.isOnline) return courier;
+    const updated = await prisma.courierProfile.update({
+      where: { id: courier.id },
+      data: { subscriptionState: 'expired', isOnline: false },
+    });
+    return toCourierRecord(updated);
+  },
+
+  async getMyDetail(userId: string): Promise<AdminCourierDetail | null> {
+    const c = await prisma.courierProfile.findUnique({
+      where: { userId },
+      include: { user: { select: { name: true, phone: true } } },
+    });
+    if (!c) return null;
+    const synced = await courierRepository.syncSubscriptionExpiry(toCourierRecord(c));
+    return {
+      ...synced,
+      ...(c.nationalId ? { nationalId: c.nationalId } : {}),
+      ...(c.idFrontUrl ? { idFrontUrl: c.idFrontUrl } : {}),
+      ...(c.idBackUrl ? { idBackUrl: c.idBackUrl } : {}),
+      ...(c.vehiclePhotoUrl ? { vehiclePhotoUrl: c.vehiclePhotoUrl } : {}),
+      ...(c.rejectionReason ? { rejectionReason: c.rejectionReason } : {}),
+      ...(c.reviewedAt ? { reviewedAt: c.reviewedAt.toISOString() } : {}),
+      userPhone: c.user.phone,
+      userName: c.user.name,
+    };
   },
 
   async getFavoriteIds(userId: string): Promise<string[]> {
@@ -270,13 +322,28 @@ export const courierRepository = {
       const courier = await tx.courierProfile.findUnique({ where: { id } });
       if (!courier) throw new HttpError(404, 'المندوب غير موجود');
 
-      const { extendDays, rejectionReason, ...fields } = patch;
+      const {
+        extendDays,
+        rejectionReason,
+        subscriptionStartsAt,
+        subscriptionExpiresAt,
+        ...fields
+      } = patch;
       const nextStatus = fields.registrationStatus ?? courier.registrationStatus;
 
-      let nextExpiresAt = courier.subscriptionExpiresAt;
+      let nextStartsAt = subscriptionStartsAt
+        ? new Date(subscriptionStartsAt)
+        : courier.subscriptionStartsAt;
+      let nextExpiresAt = subscriptionExpiresAt
+        ? new Date(subscriptionExpiresAt)
+        : courier.subscriptionExpiresAt;
       let nextSubState = fields.subscriptionState ?? courier.subscriptionState;
       if (extendDays) {
-        const base = Math.max(Date.now(), courier.subscriptionExpiresAt.getTime());
+        const now = Date.now();
+        if (courier.subscriptionState === 'expired' || courier.subscriptionExpiresAt.getTime() < now) {
+          nextStartsAt = new Date(now);
+        }
+        const base = Math.max(now, courier.subscriptionExpiresAt.getTime());
         nextExpiresAt = new Date(base + extendDays * 86400 * 1000);
         nextSubState = 'active';
       }
@@ -287,6 +354,10 @@ export const courierRepository = {
       }
       if (fields.isOnline && nextStatus !== 'approved') {
         nextIsOnline = false;
+      }
+      if (nextSubState === 'expired' || nextExpiresAt.getTime() <= Date.now()) {
+        nextIsOnline = false;
+        if (nextExpiresAt.getTime() <= Date.now()) nextSubState = 'expired';
       }
 
       const updated = await tx.courierProfile.update({
@@ -303,6 +374,7 @@ export const courierRepository = {
               }
             : {}),
           subscriptionState: nextSubState,
+          subscriptionStartsAt: nextStartsAt,
           subscriptionExpiresAt: nextExpiresAt,
           isOnline: nextIsOnline,
         },
@@ -341,7 +413,6 @@ export const courierRepository = {
         ...(updated.nationalId ? { nationalId: updated.nationalId } : {}),
         ...(updated.idFrontUrl ? { idFrontUrl: updated.idFrontUrl } : {}),
         ...(updated.idBackUrl ? { idBackUrl: updated.idBackUrl } : {}),
-        ...(updated.licenseUrl ? { licenseUrl: updated.licenseUrl } : {}),
         ...(updated.vehiclePhotoUrl ? { vehiclePhotoUrl: updated.vehiclePhotoUrl } : {}),
         ...(updated.rejectionReason ? { rejectionReason: updated.rejectionReason } : {}),
         ...(updated.reviewedAt ? { reviewedAt: updated.reviewedAt.toISOString() } : {}),

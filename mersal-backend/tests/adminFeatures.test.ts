@@ -46,7 +46,7 @@ describe('admin document review, order assignment, and complaints', () => {
         vehicleType: 'motorcycle',
         plateNumber: 'دمشق 555',
         idFrontUrl: 'https://example.com/id-front.jpg',
-        licenseUrl: 'https://example.com/license.jpg',
+        idBackUrl: 'https://example.com/id-back.jpg',
       });
     expect(reg.status).toBe(201);
 
@@ -54,7 +54,7 @@ describe('admin document review, order assignment, and complaints', () => {
     const found = list1.body.couriers.find((c: { id: string }) => c.id === reg.body.courier.id);
     expect(found.nationalId).toBe('01020304050');
     expect(found.idFrontUrl).toBe('https://example.com/id-front.jpg');
-    expect(found.licenseUrl).toBe('https://example.com/license.jpg');
+    expect(found.idBackUrl).toBe('https://example.com/id-back.jpg');
 
     const rej = await request(app)
       .patch(api(`/admin/couriers/${found.id}`))

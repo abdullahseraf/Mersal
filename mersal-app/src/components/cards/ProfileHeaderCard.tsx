@@ -9,6 +9,7 @@ export interface ProfileHeaderCardProps {
   name: string;
   phone: string;
   role: UserRole;
+  avatarUrl?: string;
   rating?: number;
 }
 
@@ -16,6 +17,7 @@ export const ProfileHeaderCard: React.FC<ProfileHeaderCardProps> = ({
   name,
   phone,
   role,
+  avatarUrl,
   rating,
 }) => {
   return (
@@ -25,7 +27,7 @@ export const ProfileHeaderCard: React.FC<ProfileHeaderCardProps> = ({
       end={{ x: 1, y: 1 }}
       style={[styles.card, shadows.card]}
     >
-      <Avatar name={name} size="L" />
+      <Avatar name={name} uri={avatarUrl} size="L" />
       <View style={styles.info}>
         <View style={styles.nameRow}>
           <MersalText variant="h2">{name}</MersalText>

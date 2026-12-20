@@ -111,7 +111,11 @@ export interface ServerOrder {
   status: ServerOrderStatus;
   courierId?: string;
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   recipientName: string;
   recipientPhone: string;
   itemType: string;
@@ -139,7 +143,19 @@ export interface ServerCourier {
   vehicleType: 'motorcycle' | 'car' | 'bicycle';
   vehicleModel: string;
   isOnline: boolean;
+  latitude?: number;
+  longitude?: number;
   plateNumber?: string;
+}
+
+export interface ServerPricing {
+  id: string;
+  smallFareSyp: number;
+  mediumFareSyp: number;
+  largeFareSyp: number;
+  fragileFeeSyp: number;
+  perKmFeeSyp: number;
+  updatedAt: string;
 }
 
 /** Courier view of an assigned order: the server never sends the delivery code. */
@@ -154,7 +170,11 @@ export interface ServerAddress extends SavedAddress {
 
 export interface CreateOrderBody {
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   recipientName: string;
   recipientPhone: string;
   itemType: string;
@@ -176,27 +196,54 @@ export interface ServerNotification {
   createdAt: string;
 }
 
+export interface CourierRegistrationDetail {
+  registrationStatus: 'underReview' | 'approved' | 'rejected';
+  isOnline: boolean;
+  rejectionReason?: string;
+  vehicleType: 'motorcycle' | 'car' | 'bicycle';
+  vehicleModel: string;
+  plateNumber: string;
+  coverageRadiusKm: number;
+  subscriptionPlan: 'monthly';
+  subscriptionState: 'trial' | 'active' | 'expired';
+  subscriptionStartsAt: string;
+  subscriptionExpiresAt: string;
+  nationalId?: string;
+  idFrontUrl?: string;
+  idBackUrl?: string;
+  vehiclePhotoUrl?: string;
+}
+
 export const mersalApi = {
   auth: {
-    sendOtp: (phone: string) =>
+    sendOtp: (phone: string, mode: 'login' | 'register' | 'auto' = 'auto') =>
       apiRequest<{ sent: boolean }>('/auth/send-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone }),
+        body: JSON.stringify({ phone, mode }),
       }),
-    verifyOtp: (phone: string, code: string, name?: string) =>
-      apiRequest<{ token: string; user: User }>('/auth/verify-otp', {
+    verifyOtp: (
+      phone: string,
+      code: string,
+      opts?: { name?: string; avatarUrl?: string; mode?: 'login' | 'register' | 'auto' } | string
+    ) => {
+      const payload = typeof opts === 'string' ? { name: opts } : (opts ?? {});
+      return apiRequest<{ token: string; user: User }>('/auth/verify-otp', {
         method: 'POST',
-        body: JSON.stringify({ phone, code, ...(name ? { name } : {}) }),
-      }),
+        body: JSON.stringify({ phone, code, ...payload }),
+      });
+    },
   },
   users: {
     me: () => apiRequest<{ user: User }>('/users/me'),
-    updateMe: (patch: { name: string }) =>
+    updateMe: (patch: { name?: string; avatarUrl?: string | null }) =>
       apiRequest<{ user: User }>('/users/me', {
         method: 'PATCH',
         body: JSON.stringify(patch),
       }),
     deleteMe: () => apiRequest<{ deleted: boolean }>('/users/me', { method: 'DELETE' }),
+  },
+  pricing: {
+    get: () => apiRequest<{ pricing: ServerPricing }>('/pricing'),
   },
   addresses: {
     list: () => apiRequest<{ addresses: ServerAddress[] }>('/addresses'),
@@ -214,7 +261,8 @@ export const mersalApi = {
       apiRequest<{ deleted: boolean }>(`/addresses/${id}`, { method: 'DELETE' }),
   },
   orders: {
-    list: () => apiRequest<{ orders: ServerOrder[] }>('/orders'),
+    list: (asCustomer = false) =>
+      apiRequest<{ orders: ServerOrder[] }>(asCustomer ? '/orders?as=customer' : '/orders'),
     get: (id: string) =>
       apiRequest<{ order: ServerOrder; courier?: ServerCourier }>(`/orders/${id}`),
     create: (body: CreateOrderBody) =>
@@ -252,31 +300,38 @@ export const mersalApi = {
       plateNumber: string;
       idFrontUrl?: string;
       idBackUrl?: string;
-      licenseUrl?: string;
       vehiclePhotoUrl?: string;
     }) =>
       apiRequest<{ courier: ServerCourier }>('/couriers/me/register', {
         method: 'POST',
         body: JSON.stringify(body),
       }),
-    status: () =>
-      apiRequest<{ registrationStatus: 'underReview' | 'approved' | 'rejected'; isOnline: boolean }>(
-        '/couriers/me/registration'
-      ),
+    status: () => apiRequest<CourierRegistrationDetail>('/couriers/me/registration'),
     setOnline: (isOnline: boolean) =>
       apiRequest<{ isOnline: boolean }>('/couriers/me/online', {
         method: 'PATCH',
         body: JSON.stringify({ isOnline }),
       }),
-    updateLocation: (latitude: number, longitude: number) =>
-      apiRequest<unknown>('/couriers/me/location', {
+    updateVehicle: (patch: {
+      vehicleType?: 'motorcycle' | 'car' | 'bicycle';
+      vehicleModel?: string;
+      plateNumber?: string;
+    }) =>
+      apiRequest<{ courier: ServerCourier }>('/couriers/me/vehicle', {
         method: 'PATCH',
-        body: JSON.stringify({ latitude, longitude }),
+        body: JSON.stringify(patch),
       }),
+    updateLocation: (latitude: number, longitude: number) =>
+      apiRequest<{ latitude: number; longitude: number; locationUpdatedAt: string }>(
+        '/couriers/me/location',
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ latitude, longitude }),
+        }
+      ),
     uploadDocuments: (docs: {
       idFrontUrl?: string;
       idBackUrl?: string;
-      licenseUrl?: string;
       vehiclePhotoUrl?: string;
     }) =>
       apiRequest<{ courier: ServerCourier }>('/couriers/me/documents', {
@@ -294,8 +349,9 @@ export const mersalApi = {
       ),
     subscription: () =>
       apiRequest<{
-        plan: 'weekly' | 'monthly';
+        plan: 'monthly';
         state: 'trial' | 'active' | 'expired';
+        startsAt: string;
         expiresAt: string;
       }>('/couriers/me/subscription'),
     availableOrders: () => apiRequest<{ orders: AvailableOrder[] }>('/orders/available'),

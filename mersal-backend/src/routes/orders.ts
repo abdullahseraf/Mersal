@@ -47,7 +47,7 @@ function availableView(o: OrderRecord) {
 router.get('/', async (req: AuthenticatedRequest, res, next) => {
   try {
     const courier = await courierRepository.findByUserId(req.user!.id);
-    if (req.user!.role === 'courier' && courier) {
+    if (req.user!.role === 'courier' && courier && req.query.as !== 'customer') {
       const orders = await orderRepository.listForCourier(courier.id);
       res.json({ orders: orders.map(courierView) });
       return;
@@ -61,7 +61,11 @@ router.get('/', async (req: AuthenticatedRequest, res, next) => {
 
 const createOrderSchema = z.object({
   pickupAddress: z.string().trim().min(3).max(200),
+  pickupLatitude: z.number().min(-90).max(90).optional(),
+  pickupLongitude: z.number().min(-180).max(180).optional(),
   dropoffAddress: z.string().trim().min(3).max(200),
+  dropoffLatitude: z.number().min(-90).max(90).optional(),
+  dropoffLongitude: z.number().min(-180).max(180).optional(),
   recipientName: z.string().trim().min(2).max(60),
   recipientPhone: z
     .string()
@@ -92,9 +96,20 @@ router.post('/', async (req: AuthenticatedRequest, res, next) => {
 });
 
 // Orders waiting for a courier (redacted). Declared before /:id.
-router.get('/available', requireApprovedCourier, async (_req, res, next) => {
+router.get('/available', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
   try {
-    const list = (await orderRepository.listAvailable(50)).map(availableView);
+    const courier = await courierRepository.syncSubscriptionExpiry(req.courier!);
+    if (courier.subscriptionState === 'expired') {
+      throw new HttpError(402, 'اشتراكك الشهري منتهٍ، جدّده لاستقبال الطلبات');
+    }
+    const list = (
+      await orderRepository.listAvailable({
+        latitude: courier.latitude,
+        longitude: courier.longitude,
+        coverageRadiusKm: courier.coverageRadiusKm,
+        limit: 50,
+      })
+    ).map(availableView);
     res.json({ orders: list });
   } catch (err) {
     next(err);

@@ -1,10 +1,12 @@
 import React, { useCallback, useState } from 'react';
-import { ScrollView, View, StyleSheet } from 'react-native';
+import { Platform, ScrollView, View, StyleSheet } from 'react-native';
+import MapView, { Marker, Polyline } from 'react-native-maps';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   AnimatedEntrance,
   AppHeader,
+  MapMarker,
   MersalButton,
   MersalText,
   PriceSummaryCard,
@@ -106,6 +108,59 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
             <AnimatedEntrance delay={60}>
               <RouteSummary pickup={order.pickupAddress} dropoff={order.dropoffAddress} />
             </AnimatedEntrance>
+
+            {Platform.OS !== 'web' && (
+              <AnimatedEntrance delay={80}>
+                <View style={styles.mapBox}>
+                  <MapView
+                    style={StyleSheet.absoluteFill}
+                    initialRegion={{
+                      latitude:
+                        ((order.pickupLatitude ?? 33.5045) + (order.dropoffLatitude ?? 33.5168)) / 2,
+                      longitude:
+                        ((order.pickupLongitude ?? 36.256) + (order.dropoffLongitude ?? 36.298)) / 2,
+                      latitudeDelta: 0.045,
+                      longitudeDelta: 0.045,
+                    }}
+                    userInterfaceStyle="dark"
+                  >
+                    <Polyline
+                      coordinates={[
+                        {
+                          latitude: order.pickupLatitude ?? 33.5045,
+                          longitude: order.pickupLongitude ?? 36.256,
+                        },
+                        {
+                          latitude: order.dropoffLatitude ?? 33.5168,
+                          longitude: order.dropoffLongitude ?? 36.298,
+                        },
+                      ]}
+                      strokeColor={colors.action.primary}
+                      strokeWidth={3}
+                      lineDashPattern={[6, 5]}
+                    />
+                    <Marker
+                      coordinate={{
+                        latitude: order.pickupLatitude ?? 33.5045,
+                        longitude: order.pickupLongitude ?? 36.256,
+                      }}
+                      title={`الاستلام: ${order.pickupAddress}`}
+                    >
+                      <MapMarker type="pickup" />
+                    </Marker>
+                    <Marker
+                      coordinate={{
+                        latitude: order.dropoffLatitude ?? 33.5168,
+                        longitude: order.dropoffLongitude ?? 36.298,
+                      }}
+                      title={`التسليم: ${order.dropoffAddress}`}
+                    >
+                      <MapMarker type="dropoff" />
+                    </Marker>
+                  </MapView>
+                </View>
+              </AnimatedEntrance>
+            )}
 
             <AnimatedEntrance delay={100}>
               <View style={styles.infoCard}>
@@ -225,5 +280,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     gap: spacing.sm,
+  },
+  mapBox: {
+    height: 190,
+    borderRadius: radius.lg,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
   },
 });

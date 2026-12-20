@@ -22,6 +22,7 @@ export function toUserRecord(u: User): UserRecord {
     id: u.id,
     name: u.name,
     phone: u.phone,
+    ...(u.avatarUrl ? { avatarUrl: u.avatarUrl } : {}),
     role: u.role,
     createdAt: u.createdAt.toISOString(),
   };
@@ -47,6 +48,7 @@ export function toCourierRecord(c: CourierProfile): CourierProfileRecord {
     registrationStatus: c.registrationStatus,
     subscriptionPlan: c.subscriptionPlan,
     subscriptionState: c.subscriptionState,
+    subscriptionStartsAt: c.subscriptionStartsAt.toISOString(),
     subscriptionExpiresAt: c.subscriptionExpiresAt.toISOString(),
   };
 }
@@ -71,7 +73,11 @@ export function toOrderRecord(o: Order): OrderRecord {
     ...(o.courierId ? { courierId: o.courierId } : {}),
     status: o.status,
     pickupAddress: o.pickupAddress,
+    ...(o.pickupLatitude !== null ? { pickupLatitude: o.pickupLatitude } : {}),
+    ...(o.pickupLongitude !== null ? { pickupLongitude: o.pickupLongitude } : {}),
     dropoffAddress: o.dropoffAddress,
+    ...(o.dropoffLatitude !== null ? { dropoffLatitude: o.dropoffLatitude } : {}),
+    ...(o.dropoffLongitude !== null ? { dropoffLongitude: o.dropoffLongitude } : {}),
     recipientName: o.recipientName,
     recipientPhone: o.recipientPhone,
     itemType: o.itemType,

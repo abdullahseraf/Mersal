@@ -6,7 +6,12 @@ export type AuthStackParamList = {
   [ROUTES.S1_PERMISSIONS]: undefined;
   [ROUTES.S2_PHONE_LOGIN]: undefined;
   [ROUTES.S2_UNREGISTERED_PHONE]: { phone: string };
-  [ROUTES.S2_OTP]: { phone: string; name?: string };
+  [ROUTES.S2_OTP]: {
+    phone: string;
+    name?: string;
+    avatarUrl?: string;
+    mode?: 'login' | 'register';
+  };
   [ROUTES.S2_COMPLETE_PROFILE]: { phone: string };
 };
 

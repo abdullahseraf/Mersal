@@ -22,7 +22,7 @@ import { errorMessage } from '../../services/api';
  */
 export const SettingsScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
-  const { user, role, signOut, deleteAccount } = useApp();
+  const { user, activeMode, canSwitchMode, switchMode, signOut, deleteAccount } = useApp();
 
   const [logoutOpen, setLogoutOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
@@ -39,7 +39,8 @@ export const SettingsScreen: React.FC = () => {
           <ProfileHeaderCard
             name={user?.name ?? ''}
             phone={user?.phone ?? ''}
-            role={role}
+            role={activeMode}
+            avatarUrl={user?.avatarUrl}
           />
         </AnimatedEntrance>
 
@@ -51,33 +52,51 @@ export const SettingsScreen: React.FC = () => {
             title="الملف الشخصي"
             onPress={() => navigation.navigate(ROUTES.S4_PROFILE)}
           />
-          {role === 'customer' ? (
+          {canSwitchMode && (
+            <ListRow
+              icon="settings"
+              title={activeMode === 'courier' ? 'التبديل إلى وضع العميل' : 'العودة إلى وضع المندوب'}
+              subtitle={
+                activeMode === 'courier'
+                  ? 'أرسل أغراضك كعميل دون الحاجة لحساب جديد'
+                  : 'ارجع لاستقبال طلبات التوصيل كمندوب'
+              }
+              onPress={() => switchMode(activeMode === 'courier' ? 'customer' : 'courier')}
+            />
+          )}
+          {activeMode === 'customer' ? (
             <ListRow
               icon="location-1"
               title="العناوين المحفوظة"
               onPress={() => navigation.navigate(ROUTES.C4_SAVED_ADDRESSES)}
             />
           ) : null}
-          {role === 'customer' ? (
+          {activeMode === 'customer' && !canSwitchMode ? (
             <ListRow
               icon="document-plus"
               title="سجّل كمندوب"
               onPress={() => navigation.navigate(ROUTES.D1_JOIN_COURIER)}
             />
-          ) : (
+          ) : activeMode === 'courier' ? (
             <>
+              <ListRow
+                icon="wallet"
+                title="الاشتراك الشهري"
+                subtitle="حالة الاشتراك وتاريخ البدء والانتهاء"
+                onPress={() => navigation.navigate(ROUTES.D2_SUBSCRIPTION_STATUS)}
+              />
+              <ListRow
+                icon="settings"
+                title="معلومات المركبة"
+                onPress={() => navigation.navigate(ROUTES.D5_VEHICLE_INFO)}
+              />
               <ListRow
                 icon="location-1"
                 title="نطاق استقبال الطلبات"
                 onPress={() => navigation.navigate(ROUTES.D5_COVERAGE_AREA)}
               />
-              <ListRow
-                icon="document-plus"
-                title="التسجيل والوثائق (كمندوب)"
-                onPress={() => navigation.navigate(ROUTES.D1_JOIN_COURIER)}
-              />
             </>
-          )}
+          ) : null}
         </AnimatedEntrance>
 
         {/* المساعدة والدعم */}

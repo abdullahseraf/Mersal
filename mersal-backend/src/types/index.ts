@@ -15,6 +15,7 @@ export interface UserRecord {
   id: string;
   name: string;
   phone: string;
+  avatarUrl?: string;
   role: UserRole;
   createdAt: string;
 }
@@ -35,8 +36,9 @@ export interface CourierProfileRecord {
   longitude?: number;
   locationUpdatedAt?: string;
   registrationStatus: 'underReview' | 'approved' | 'rejected';
-  subscriptionPlan: 'weekly' | 'monthly';
+  subscriptionPlan: 'monthly';
   subscriptionState: 'trial' | 'active' | 'expired';
+  subscriptionStartsAt: string;
   subscriptionExpiresAt: string;
 }
 
@@ -57,7 +59,11 @@ export interface OrderRecord {
   courierId?: string;
   status: OrderStatus;
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   recipientName: string;
   recipientPhone: string;
   itemType: string;

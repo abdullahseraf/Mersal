@@ -1,6 +1,6 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { ScrollView, View, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -11,14 +11,15 @@ import {
   MersalText,
   ScreenContainer,
 } from '../../components';
+import { mersalApi } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, spacing } from '../../theme';
 
 const STEPS = [
-  { num: '01', title: 'المعلومات الشخصية والهوية', desc: 'أدخل اسمك الكامل وصورة الهوية الشخصية.' },
+  { num: '01', title: 'المعلومات الشخصية والهوية', desc: 'أدخل اسمك الكامل وصورة الهوية (أمامي وخلفي).' },
   { num: '02', title: 'نوع المركبة وتفاصيلها', desc: 'حدّد وسيلة التوصيل (دراجة، سيارة، دراجة هوائية).' },
-  { num: '03', title: 'رفع الوثائق والمراجعة', desc: 'ارفع الوثائق المطلوبة ليتم تفعيل حسابك.' },
+  { num: '03', title: 'رفع الوثائق والمراجعة', desc: 'ارفع صور الهوية والمركبة ليتم تفعيل حسابك.' },
 ];
 
 /**
@@ -27,6 +28,19 @@ const STEPS = [
 export const CourierJoinScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
   const insets = useSafeAreaInsets();
+
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.courier
+        .status()
+        .then((res) => {
+          if (res.registrationStatus === 'underReview') {
+            navigation.replace(ROUTES.D1_UNDER_REVIEW);
+          }
+        })
+        .catch(() => {});
+    }, [navigation])
+  );
 
   return (
     <ScreenContainer edges={['top']}>

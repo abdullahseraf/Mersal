@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { imageDataUrl, lettersOnlyName } from '../lib/validation';
 import { AuthenticatedRequest, requireAuth } from '../middleware/auth';
 import { userRepository } from '../repositories/userRepository';
 
@@ -11,12 +12,18 @@ router.get('/me', requireAuth, (req: AuthenticatedRequest, res) => {
 
 // Phone changes are intentionally not accepted here: they require re-verifying
 // ownership of the new number with an OTP (not implemented yet).
-const updateMeSchema = z.object({ name: z.string().trim().min(2).max(60) }).strict();
+const updateMeSchema = z
+  .object({
+    name: lettersOnlyName.optional(),
+    avatarUrl: imageDataUrl.nullable().optional(),
+  })
+  .strict()
+  .refine((v) => v.name !== undefined || v.avatarUrl !== undefined, 'يرجى تحديد حقل للتعديل');
 
 router.patch('/me', requireAuth, async (req: AuthenticatedRequest, res, next) => {
   try {
     const patch = updateMeSchema.parse(req.body);
-    const user = await userRepository.updateName(req.user!.id, patch.name);
+    const user = await userRepository.updateProfile(req.user!.id, patch);
     res.json({ user });
   } catch (err) {
     next(err);

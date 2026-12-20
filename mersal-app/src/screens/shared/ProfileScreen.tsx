@@ -18,7 +18,7 @@ import { spacing } from '../../theme';
  * S4.1 الملف الشخصي — Literal Figma layout
  */
 export const ProfileScreen: React.FC = () => {
-  const { user, role } = useApp();
+  const { user, activeMode } = useApp();
   const navigation = useNavigation<NativeStackNavigationProp<any>>();
 
   return (
@@ -31,10 +31,11 @@ export const ProfileScreen: React.FC = () => {
       >
         <AnimatedEntrance delay={20}>
           <ProfileHeaderCard
-            name={user?.name ?? (role === 'courier' ? 'أحمد الحموي' : 'أحمد')}
+            name={user?.name ?? (activeMode === 'courier' ? 'أحمد الحموي' : 'أحمد')}
             phone={user?.phone ?? '+963 944 123 456'}
-            role={role}
-            rating={role === 'courier' ? 4.9 : undefined}
+            role={activeMode}
+            avatarUrl={user?.avatarUrl}
+            rating={activeMode === 'courier' ? 4.9 : undefined}
           />
         </AnimatedEntrance>
 
@@ -43,10 +44,10 @@ export const ProfileScreen: React.FC = () => {
           <ListRow
             icon="edit-1"
             title="تعديل الملف الشخصي"
-            subtitle="الاسم ورقم الجوال"
+            subtitle="الاسم والصورة الشخصية"
             onPress={() => navigation.navigate(ROUTES.S4_EDIT_PROFILE)}
           />
-          {role === 'customer' ? (
+          {activeMode === 'customer' ? (
             <>
               <ListRow
                 icon="location-1"

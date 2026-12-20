@@ -99,7 +99,6 @@ export interface AdminCourier {
   nationalId?: string;
   idFrontUrl?: string;
   idBackUrl?: string;
-  licenseUrl?: string;
   vehiclePhotoUrl?: string;
   rejectionReason?: string;
   reviewedAt?: string;
@@ -112,9 +111,20 @@ export interface AdminCourier {
   coverageRadiusKm: number;
   isOnline: boolean;
   registrationStatus: 'underReview' | 'approved' | 'rejected';
-  subscriptionPlan: 'weekly' | 'monthly';
+  subscriptionPlan: 'monthly';
   subscriptionState: 'trial' | 'active' | 'expired';
+  subscriptionStartsAt: string;
   subscriptionExpiresAt: string;
+}
+
+export interface AdminPricing {
+  id: string;
+  smallFareSyp: number;
+  mediumFareSyp: number;
+  largeFareSyp: number;
+  fragileFeeSyp: number;
+  perKmFeeSyp: number;
+  updatedAt: string;
 }
 
 export interface AdminUser {
@@ -163,7 +173,12 @@ export const adminApi = {
   couriers: () => request<{ couriers: AdminCourier[] }>('/couriers'),
   updateCourier: (
     id: string,
-    patch: Partial<Pick<AdminCourier, 'registrationStatus' | 'subscriptionState' | 'isOnline'>> & {
+    patch: Partial<
+      Pick<
+        AdminCourier,
+        'registrationStatus' | 'subscriptionState' | 'subscriptionStartsAt' | 'subscriptionExpiresAt' | 'isOnline'
+      >
+    > & {
       extendDays?: number;
       rejectionReason?: string;
     }
@@ -178,5 +193,11 @@ export const adminApi = {
     request<{ complaint: AdminComplaint }>(`/complaints/${id}`, {
       method: 'PATCH',
       body: JSON.stringify({ status, ...(adminNote !== undefined ? { adminNote } : {}) }),
+    }),
+  pricing: () => request<{ pricing: AdminPricing }>('/pricing'),
+  updatePricing: (patch: Partial<Omit<AdminPricing, 'id' | 'updatedAt'>>) =>
+    request<{ pricing: AdminPricing }>('/pricing', {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
     }),
 };

@@ -16,7 +16,11 @@ export const userRepository = {
     return user ? toUserRecord(user) : null;
   },
 
-  async findOrCreateByPhone(phone: string, name?: string): Promise<UserRecord> {
+  async findOrCreateByPhone(
+    phone: string,
+    name?: string,
+    avatarUrl?: string
+  ): Promise<UserRecord> {
     const existing = await prisma.user.findUnique({ where: { phone } });
     if (existing) return toUserRecord(existing);
 
@@ -25,16 +29,23 @@ export const userRepository = {
         id: newId('u'),
         name: name ?? 'مستخدم مرسال',
         phone,
+        ...(avatarUrl ? { avatarUrl } : {}),
         role: 'customer',
       },
     });
     return toUserRecord(created);
   },
 
-  async updateName(id: string, name: string): Promise<UserRecord> {
+  async updateProfile(
+    id: string,
+    patch: { name?: string; avatarUrl?: string | null }
+  ): Promise<UserRecord> {
     const updated = await prisma.user.update({
       where: { id },
-      data: { name },
+      data: {
+        ...(patch.name !== undefined ? { name: patch.name } : {}),
+        ...(patch.avatarUrl !== undefined ? { avatarUrl: patch.avatarUrl } : {}),
+      },
     });
     return toUserRecord(updated);
   },

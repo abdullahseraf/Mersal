@@ -7,12 +7,17 @@ interface AppContextValue {
   user: User | null;
   /** Comes from the server (a user is a courier only after admin approval). */
   role: UserRole;
+  /** Active UI mode: approved couriers can switch to customer mode to send packages. */
+  activeMode: UserRole;
+  canSwitchMode: boolean;
+  switchMode: (mode: UserRole) => void;
   isAuthenticated: boolean;
   /** True while the stored session is being restored at launch. */
   isBootstrapping: boolean;
   signIn: (token: string, user: User) => Promise<void>;
   signOut: () => Promise<void>;
   updateName: (name: string) => Promise<void>;
+  updateProfile: (patch: { name?: string; avatarUrl?: string | null }) => Promise<void>;
   deleteAccount: () => Promise<void>;
 }
 
@@ -20,11 +25,13 @@ const AppContext = createContext<AppContextValue | undefined>(undefined);
 
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [activeMode, setActiveMode] = useState<UserRole>('customer');
   const [isBootstrapping, setBootstrapping] = useState(true);
 
   const signOut = useCallback(async () => {
     setAuthToken(null);
     setUser(null);
+    setActiveMode('customer');
     await clearToken();
   }, []);
 
@@ -32,6 +39,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAuthToken(token);
     await saveToken(token);
     setUser(nextUser);
+    setActiveMode(nextUser.role);
   }, []);
 
   // Expired token / deleted account: drop the session.
@@ -52,7 +60,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAuthToken(token);
         try {
           const { user: me } = await mersalApi.users.me();
-          if (!cancelled) setUser(me);
+          if (!cancelled) {
+            setUser(me);
+            setActiveMode(me.role);
+          }
         } catch (err) {
           // Only a rejected token ends the session; a network error keeps it for the next launch.
           if (err instanceof ApiError && err.status === 401) await clearToken();
@@ -67,10 +78,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const updateName = useCallback(async (name: string) => {
-    const { user: updated } = await mersalApi.users.updateMe({ name });
+  const updateProfile = useCallback(async (patch: { name?: string; avatarUrl?: string | null }) => {
+    const { user: updated } = await mersalApi.users.updateMe(patch);
     setUser(updated);
   }, []);
+
+  const updateName = useCallback(
+    async (name: string) => {
+      await updateProfile({ name });
+    },
+    [updateProfile]
+  );
+
+  const switchMode = useCallback(
+    (mode: UserRole) => {
+      if (mode === 'courier' && user?.role !== 'courier') return;
+      setActiveMode(mode);
+    },
+    [user?.role]
+  );
 
   const deleteAccount = useCallback(async () => {
     await mersalApi.users.deleteMe();
@@ -81,14 +107,28 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     () => ({
       user,
       role: user?.role ?? 'customer',
+      activeMode: user?.role === 'courier' ? activeMode : 'customer',
+      canSwitchMode: user?.role === 'courier',
+      switchMode,
       isAuthenticated: Boolean(user),
       isBootstrapping,
       signIn,
       signOut,
       updateName,
+      updateProfile,
       deleteAccount,
     }),
-    [user, isBootstrapping, signIn, signOut, updateName, deleteAccount]
+    [
+      user,
+      activeMode,
+      switchMode,
+      isBootstrapping,
+      signIn,
+      signOut,
+      updateName,
+      updateProfile,
+      deleteAccount,
+    ]
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

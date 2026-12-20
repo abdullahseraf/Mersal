@@ -1,5 +1,6 @@
 import { randomInt, timingSafeEqual } from 'crypto';
 import { prisma } from '../db/prisma';
+import { haversineKm } from '../lib/geo';
 import { newId } from '../lib/ids';
 import { HttpError } from '../middleware/error';
 import { ACTIVE_STATUSES, canTransition, isTerminal } from '../services/orderStateMachine';
@@ -12,12 +13,7 @@ import {
   PackageSize,
 } from '../types';
 import { toOrderRecord } from './mappers';
-
-const SIZE_FARE: Record<PackageSize, number> = {
-  small: 25000,
-  medium: 35000,
-  large: 50000,
-};
+import { pricingRepository } from './pricingRepository';
 
 const MAX_ACTIVE_ORDERS_PER_CUSTOMER = 5;
 const MAX_ACTIVE_ORDERS_PER_COURIER = 3;
@@ -25,7 +21,11 @@ const MAX_CODE_ATTEMPTS = 5;
 
 export interface CreateOrderInput {
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   recipientName: string;
   recipientPhone: string;
   itemType: string;
@@ -65,13 +65,35 @@ export const orderRepository = {
     return rows.map(toOrderRecord);
   },
 
-  async listAvailable(limit = 50): Promise<OrderRecord[]> {
+  async listAvailable(opts?: {
+    latitude?: number;
+    longitude?: number;
+    coverageRadiusKm?: number;
+    limit?: number;
+  }): Promise<OrderRecord[]> {
+    const limit = opts?.limit ?? 50;
     const rows = await prisma.order.findMany({
       where: { status: 'searching', courierId: null },
       orderBy: { createdAt: 'desc' },
-      take: limit,
+      take: 150,
     });
-    return rows.map(toOrderRecord);
+    const records = rows.map(toOrderRecord);
+    if (
+      opts?.latitude !== undefined &&
+      opts?.longitude !== undefined &&
+      opts?.coverageRadiusKm !== undefined
+    ) {
+      return records
+        .filter((o) => {
+          if (o.pickupLatitude === undefined || o.pickupLongitude === undefined) return true;
+          return (
+            haversineKm(opts.latitude!, opts.longitude!, o.pickupLatitude, o.pickupLongitude) <=
+            opts.coverageRadiusKm!
+          );
+        })
+        .slice(0, limit);
+    }
+    return records.slice(0, limit);
   },
 
   async listAll(): Promise<OrderRecord[]> {
@@ -134,6 +156,7 @@ export const orderRepository = {
   },
 
   async createOrder(customerId: string, input: CreateOrderInput): Promise<OrderRecord> {
+    const pricing = await pricingRepository.get();
     const order = await prisma.$transaction(async (tx) => {
       const activeCount = await tx.order.count({
         where: {
@@ -145,8 +168,30 @@ export const orderRepository = {
         throw new HttpError(429, 'لديك عدد كبير من الطلبات النشطة');
       }
 
-      const baseFareSyp = SIZE_FARE[input.itemSize];
-      const fragileFeeSyp = input.fragile ? 5000 : 0;
+      const sizeMap: Record<PackageSize, number> = {
+        small: pricing.smallFareSyp,
+        medium: pricing.mediumFareSyp,
+        large: pricing.largeFareSyp,
+      };
+      let distanceFeeSyp = 0;
+      if (
+        pricing.perKmFeeSyp > 0 &&
+        input.pickupLatitude !== undefined &&
+        input.pickupLongitude !== undefined &&
+        input.dropoffLatitude !== undefined &&
+        input.dropoffLongitude !== undefined
+      ) {
+        const km = haversineKm(
+          input.pickupLatitude,
+          input.pickupLongitude,
+          input.dropoffLatitude,
+          input.dropoffLongitude
+        );
+        distanceFeeSyp = Math.round(km * pricing.perKmFeeSyp);
+      }
+
+      const baseFareSyp = sizeMap[input.itemSize] + distanceFeeSyp;
+      const fragileFeeSyp = input.fragile ? pricing.fragileFeeSyp : 0;
 
       const created = await tx.order.create({
         data: {
@@ -154,7 +199,11 @@ export const orderRepository = {
           customerId,
           status: 'searching',
           pickupAddress: input.pickupAddress,
+          pickupLatitude: input.pickupLatitude,
+          pickupLongitude: input.pickupLongitude,
           dropoffAddress: input.dropoffAddress,
+          dropoffLatitude: input.dropoffLatitude,
+          dropoffLongitude: input.dropoffLongitude,
           recipientName: input.recipientName,
           recipientPhone: input.recipientPhone,
           itemType: input.itemType,
@@ -190,8 +239,15 @@ export const orderRepository = {
       if (!courier.isOnline) {
         throw new HttpError(403, 'يجب أن تكون متصلاً لقبول الطلبات');
       }
-      if (courier.subscriptionState === 'expired') {
-        throw new HttpError(402, 'اشتراكك منتهٍ');
+      if (
+        courier.subscriptionState === 'expired' ||
+        new Date(courier.subscriptionExpiresAt).getTime() <= Date.now()
+      ) {
+        await tx.courierProfile.update({
+          where: { id: courier.id },
+          data: { subscriptionState: 'expired', isOnline: false },
+        });
+        throw new HttpError(402, 'اشتراكك الشهري منتهٍ');
       }
 
       const active = await tx.order.count({

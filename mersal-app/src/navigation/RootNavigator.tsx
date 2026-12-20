@@ -7,13 +7,13 @@ import { CustomerNavigator } from './CustomerNavigator';
 import { CourierNavigator } from './CourierNavigator';
 
 export const RootNavigator: React.FC = () => {
-  const { isAuthenticated, role } = useApp();
+  const { isAuthenticated, activeMode } = useApp();
 
   return (
     <NavigationContainer theme={navigationTheme}>
       {!isAuthenticated ? (
         <AuthNavigator />
-      ) : role === 'courier' ? (
+      ) : activeMode === 'courier' ? (
         <CourierNavigator />
       ) : (
         <CustomerNavigator />

@@ -8,6 +8,7 @@ import { HttpError } from '../middleware/error';
 import { complaintRepository } from '../repositories/complaintRepository';
 import { courierRepository } from '../repositories/courierRepository';
 import { orderRepository } from '../repositories/orderRepository';
+import { pricingRepository } from '../repositories/pricingRepository';
 import { userRepository } from '../repositories/userRepository';
 
 const router = Router();
@@ -137,6 +138,8 @@ router.patch('/couriers/:id', async (req, res, next) => {
       .object({
         registrationStatus: z.enum(['underReview', 'approved', 'rejected']).optional(),
         subscriptionState: z.enum(['trial', 'active', 'expired']).optional(),
+        subscriptionStartsAt: z.string().datetime().optional(),
+        subscriptionExpiresAt: z.string().datetime().optional(),
         isOnline: z.boolean().optional(),
         // Manual subscription activation until payments exist: extends the expiry by N days.
         extendDays: z.number().int().min(1).max(365).optional(),
@@ -185,6 +188,34 @@ router.patch('/complaints/:id', async (req, res, next) => {
       adminNote
     );
     res.json({ complaint });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/pricing', async (_req, res, next) => {
+  try {
+    const pricing = await pricingRepository.get();
+    res.json({ pricing });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/pricing', async (req, res, next) => {
+  try {
+    const patch = z
+      .object({
+        smallFareSyp: z.number().int().min(0).max(10_000_000).optional(),
+        mediumFareSyp: z.number().int().min(0).max(10_000_000).optional(),
+        largeFareSyp: z.number().int().min(0).max(10_000_000).optional(),
+        fragileFeeSyp: z.number().int().min(0).max(10_000_000).optional(),
+        perKmFeeSyp: z.number().int().min(0).max(1_000_000).optional(),
+      })
+      .strict()
+      .parse(req.body);
+    const pricing = await pricingRepository.update(patch);
+    res.json({ pricing });
   } catch (err) {
     next(err);
   }

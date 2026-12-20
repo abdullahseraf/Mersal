@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -25,12 +25,11 @@ import {
 } from '../../components';
 import { useApp } from '../../hooks';
 import { errorMessage, mersalApi } from '../../services/api';
+import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
-
-const MAX_DOC_CHARS = 390_000; // الباك إند يرفض أكثر من 400KB
 
 const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
   { label: 'دراجة نارية', value: 'motorcycle' },
@@ -39,7 +38,7 @@ const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
 ];
 
 /**
- * D1.2 المعلومات الشخصية + D1.3 نوع المركبة + D1.4 رفع الوثائق + D1.5 المراجعة
+ * D1.2 المعلومات الشخصية + D1.3 نوع المركبة + D1.4 رفع الوثائق (هوية أمامي/خلفي + مركبة بدون رخصة)
  */
 export const CourierRegistrationScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
@@ -50,15 +49,26 @@ export const CourierRegistrationScreen: React.FC = () => {
   const [fullName, setFullName] = useState(user?.name ?? '');
   const [nationalId, setNationalId] = useState('');
   const [vehicle, setVehicle] = useState<'motorcycle' | 'car' | 'bicycle'>('motorcycle');
+  const [vehicleModel, setVehicleModel] = useState('');
   const [plate, setPlate] = useState('');
 
-  const [idFrontUri, setIdFrontUri] = useState<string | undefined>();
-  const [idBackUri, setIdBackUri] = useState<string | undefined>();
-  const [licenseUri, setLicenseUri] = useState<string | undefined>();
-  const [vehiclePhotoUri, setVehiclePhotoUri] = useState<string | undefined>();
+  const [idFrontData, setIdFrontData] = useState<string | undefined>();
+  const [idBackData, setIdBackData] = useState<string | undefined>();
+  const [vehiclePhotoData, setVehiclePhotoData] = useState<string | undefined>();
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | undefined>();
+
+  useEffect(() => {
+    mersalApi.courier
+      .status()
+      .then((res) => {
+        if (res.registrationStatus === 'underReview') {
+          navigation.replace(ROUTES.D1_UNDER_REVIEW);
+        }
+      })
+      .catch(() => {});
+  }, [navigation]);
 
   const pickImage = async (setter: (uri: string) => void) => {
     setError(undefined);
@@ -71,18 +81,16 @@ export const CourierRegistrationScreen: React.FC = () => {
       const result = await ImagePicker.launchImageLibraryAsync({
         mediaTypes: ['images'],
         allowsEditing: true,
-        quality: 0.3,
+        quality: 0.35,
         base64: true,
       });
-      const asset = result.canceled ? undefined : result.assets[0];
-      if (asset?.base64) {
-        const dataUrl = `data:image/jpeg;base64,${asset.base64}`;
-        if (dataUrl.length > MAX_DOC_CHARS) {
-          setError('حجم الصورة كبير، اختر صورة أصغر أو أقل دقة');
-          return;
-        }
+      if (!result.canceled && result.assets[0]) {
+        const asset = result.assets[0];
+        const value = asset.base64
+          ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`
+          : asset.uri;
         haptics.selection();
-        setter(dataUrl);
+        setter(value);
       }
     } catch {
       setError('تعذر فتح معرض الصور');
@@ -92,8 +100,8 @@ export const CourierRegistrationScreen: React.FC = () => {
   const handleNext = async () => {
     setError(undefined);
     if (step === 1) {
-      if (fullName.trim().length < 2) {
-        setError('يرجى إدخال الاسم الكامل');
+      if (!isValidLettersOnlyName(fullName)) {
+        setError('يرجى إدخال الاسم الكامل بالأحرف فقط بدون أرقام أو رموز');
         return;
       }
       if (nationalId.trim().length < 5) {
@@ -115,23 +123,24 @@ export const CourierRegistrationScreen: React.FC = () => {
       return;
     }
 
+    if (!idFrontData || !idBackData) {
+      setError('يرجى رفع صورة الهوية الشخصية من الوجهين الأمامي والخلفي');
+      return;
+    }
+
     setSubmitting(true);
     try {
       await mersalApi.courier.register({
         fullName: fullName.trim(),
         nationalId: nationalId.trim(),
         vehicleType: vehicle,
+        ...(vehicleModel.trim().length >= 2 ? { vehicleModel: vehicleModel.trim() } : {}),
         plateNumber: plate.trim(),
+        idFrontUrl: idFrontData.length <= 440_000 ? idFrontData : undefined,
+        idBackUrl: idBackData.length <= 440_000 ? idBackData : undefined,
+        vehiclePhotoUrl:
+          vehiclePhotoData && vehiclePhotoData.length <= 440_000 ? vehiclePhotoData : undefined,
       });
-      const docs = {
-        idFrontUrl: idFrontUri,
-        idBackUrl: idBackUri,
-        licenseUrl: licenseUri,
-        vehiclePhotoUrl: vehiclePhotoUri,
-      };
-      if (Object.values(docs).some(Boolean)) {
-        await mersalApi.courier.uploadDocuments(docs);
-      }
       haptics.success();
       navigation.replace(ROUTES.D1_UNDER_REVIEW);
     } catch (err) {
@@ -172,8 +181,8 @@ export const CourierRegistrationScreen: React.FC = () => {
               <MersalInput
                 label="الاسم الكامل"
                 value={fullName}
-                onChangeText={setFullName}
-                placeholder="الاسم الثلاثي"
+                onChangeText={(t) => setFullName(stripNonLetters(t))}
+                placeholder="الاسم الثلاثي (أحرف فقط)"
               />
               <MersalInput
                 label="الرقم الوطني"
@@ -184,9 +193,15 @@ export const CourierRegistrationScreen: React.FC = () => {
               />
               <PhotoSlot
                 label="صورة الهوية الشخصية (الوجه الأمامي)"
-                uri={idFrontUri}
-                state={idFrontUri ? 'filled' : 'empty'}
-                onPress={() => pickImage(setIdFrontUri)}
+                uri={idFrontData}
+                state={idFrontData ? 'filled' : 'empty'}
+                onPress={() => pickImage(setIdFrontData)}
+              />
+              <PhotoSlot
+                label="صورة الهوية الشخصية (الوجه الخلفي)"
+                uri={idBackData}
+                state={idBackData ? 'filled' : 'empty'}
+                onPress={() => pickImage(setIdBackData)}
               />
             </AnimatedEntrance>
           )}
@@ -205,6 +220,12 @@ export const CourierRegistrationScreen: React.FC = () => {
                 ))}
               </View>
               <MersalInput
+                label="طراز المركبة"
+                value={vehicleModel}
+                onChangeText={setVehicleModel}
+                placeholder="مثال: هونداي 150cc · 2022"
+              />
+              <MersalInput
                 label="رقم اللوحة"
                 value={plate}
                 onChangeText={setPlate}
@@ -212,9 +233,9 @@ export const CourierRegistrationScreen: React.FC = () => {
               />
               <PhotoSlot
                 label="صورة المركبة"
-                uri={vehiclePhotoUri}
-                state={vehiclePhotoUri ? 'filled' : 'empty'}
-                onPress={() => pickImage(setVehiclePhotoUri)}
+                uri={vehiclePhotoData}
+                state={vehiclePhotoData ? 'filled' : 'empty'}
+                onPress={() => pickImage(setVehiclePhotoData)}
               />
             </AnimatedEntrance>
           )}
@@ -224,27 +245,21 @@ export const CourierRegistrationScreen: React.FC = () => {
               <SectionHeader title="رفع الوثائق والمراجعة" />
               <DocumentRow
                 title="صورة الهوية (الوجه الأمامي)"
-                subtitle={idFrontUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
-                status={idFrontUri ? 'uploaded' : 'missing'}
-                onPress={() => pickImage(setIdFrontUri)}
+                subtitle={idFrontData ? 'تم اختيار الصورة' : 'مطلوب — اضغط للاختيار'}
+                status={idFrontData ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setIdFrontData)}
               />
               <DocumentRow
                 title="صورة الهوية (الوجه الخلفي)"
-                subtitle={idBackUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
-                status={idBackUri ? 'uploaded' : 'missing'}
-                onPress={() => pickImage(setIdBackUri)}
-              />
-              <DocumentRow
-                title="رخصة القيادة"
-                subtitle={licenseUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
-                status={licenseUri ? 'uploaded' : 'missing'}
-                onPress={() => pickImage(setLicenseUri)}
+                subtitle={idBackData ? 'تم اختيار الصورة' : 'مطلوب — اضغط للاختيار'}
+                status={idBackData ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setIdBackData)}
               />
               <DocumentRow
                 title="صورة المركبة"
-                subtitle={vehiclePhotoUri ? 'تم اختيار الصورة' : 'اضغط لاختيار الصورة'}
-                status={vehiclePhotoUri ? 'uploaded' : 'missing'}
-                onPress={() => pickImage(setVehiclePhotoUri)}
+                subtitle={vehiclePhotoData ? 'تم اختيار الصورة' : 'اختياري — اضغط للاختيار'}
+                status={vehiclePhotoData ? 'uploaded' : 'missing'}
+                onPress={() => pickImage(setVehiclePhotoData)}
               />
             </AnimatedEntrance>
           )}

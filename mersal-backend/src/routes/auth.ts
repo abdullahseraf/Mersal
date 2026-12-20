@@ -3,6 +3,7 @@ import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
 import { normalizePhone } from '../lib/phone';
+import { imageDataUrl, lettersOnlyName } from '../lib/validation';
 import { signToken } from '../middleware/auth';
 import { HttpError } from '../middleware/error';
 import { otpRepository } from '../repositories/otpRepository';
@@ -33,11 +34,25 @@ const phoneField = z
     return normalized;
   });
 
-const sendSchema = z.object({ phone: phoneField });
+const sendSchema = z.object({
+  phone: phoneField,
+  mode: z.enum(['login', 'register', 'auto']).default('auto'),
+});
 
 router.post('/send-otp', async (req, res, next) => {
   try {
-    const { phone } = sendSchema.parse(req.body);
+    const { phone, mode } = sendSchema.parse(req.body);
+    if (mode === 'login') {
+      const existing = await userRepository.findByPhone(phone);
+      if (!existing) {
+        throw new HttpError(404, 'رقم الهاتف غير مسجل، يرجى إنشاء حساب جديد');
+      }
+    } else if (mode === 'register') {
+      const existing = await userRepository.findByPhone(phone);
+      if (existing) {
+        throw new HttpError(409, 'رقم الهاتف مسجل مسبقاً، يرجى تسجيل الدخول');
+      }
+    }
     const now = Date.now();
 
     const prev = await otpRepository.findByPhone(phone);
@@ -79,14 +94,24 @@ router.post('/send-otp', async (req, res, next) => {
 const verifySchema = z.object({
   phone: phoneField,
   code: z.string().regex(/^\d{6}$/),
+  mode: z.enum(['login', 'register', 'auto']).default('auto'),
   // Only used when this verification creates a new account.
-  name: z.string().trim().min(2).max(60).optional(),
+  name: lettersOnlyName.optional(),
+  avatarUrl: imageDataUrl.optional(),
 });
 
 router.post('/verify-otp', async (req, res, next) => {
   try {
-    const { phone, code, name } = verifySchema.parse(req.body);
+    const { phone, code, mode, name, avatarUrl } = verifySchema.parse(req.body);
     const invalid = new HttpError(400, 'رمز التحقق غير صحيح أو منتهي الصلاحية');
+
+    const existingUser = await userRepository.findByPhone(phone);
+    if (mode === 'login' && !existingUser) {
+      throw new HttpError(404, 'رقم الهاتف غير مسجل، يرجى إنشاء حساب جديد');
+    }
+    if (mode === 'register' && !existingUser && !name) {
+      throw new HttpError(400, 'يرجى إدخال الاسم الكامل بالأحرف فقط');
+    }
 
     const otp = await otpRepository.findByPhone(phone);
     if (!otp || otp.expiresAt < Date.now()) throw invalid;
@@ -107,7 +132,7 @@ router.post('/verify-otp', async (req, res, next) => {
     const consumed = await otpRepository.consumeIfValid(phone, otp.codeHash, new Date());
     if (!consumed) throw invalid;
 
-    const user = await userRepository.findOrCreateByPhone(phone, name);
+    const user = await userRepository.findOrCreateByPhone(phone, name, avatarUrl);
     res.json({ token: signToken(user.id), user });
   } catch (err) {
     next(err);
