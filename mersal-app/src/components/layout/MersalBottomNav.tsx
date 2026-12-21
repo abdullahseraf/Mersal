@@ -11,6 +11,7 @@ import { MersalIcon, MersalText } from '../common';
 export interface BottomNavTabConfig {
   icon: MersalIconName;
   label: string;
+  badge?: number | boolean;
 }
 
 export interface MersalBottomNavProps extends BottomTabBarProps {
@@ -63,6 +64,9 @@ export const MersalBottomNav: React.FC<MersalBottomNavProps> = ({
               };
 
               const tintColor = isFocused ? colors.action.primary : colors.text.secondary;
+              const badgeVal = cfg.badge;
+              const showBadge =
+                badgeVal === true || (typeof badgeVal === 'number' && badgeVal > 0);
 
               return (
                 <TouchableOpacity
@@ -75,7 +79,23 @@ export const MersalBottomNav: React.FC<MersalBottomNavProps> = ({
                   onLongPress={onLongPress}
                   style={styles.tab}
                 >
-                  <MersalIcon name={cfg.icon} size={22} color={tintColor} />
+                  <View style={styles.iconWrap}>
+                    <MersalIcon name={cfg.icon} size={22} color={tintColor} />
+                    {showBadge &&
+                      (typeof badgeVal === 'number' ? (
+                        <View style={styles.badgeCount}>
+                          <MersalText
+                            variant="caption"
+                            color={colors.text.onAction}
+                            style={styles.badgeText}
+                          >
+                            {badgeVal > 9 ? '9+' : String(badgeVal)}
+                          </MersalText>
+                        </View>
+                      ) : (
+                        <View style={styles.badgeDot} />
+                      ))}
+                  </View>
                   <MersalText
                     variant="caption"
                     color={tintColor}
@@ -123,5 +143,39 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 4,
+  },
+  iconWrap: {
+    position: 'relative',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeDot: {
+    position: 'absolute',
+    top: -2,
+    end: -4,
+    width: 8,
+    height: 8,
+    borderRadius: radius.full,
+    backgroundColor: colors.action.primary,
+    borderWidth: 1.5,
+    borderColor: colors.background.base,
+  },
+  badgeCount: {
+    position: 'absolute',
+    top: -6,
+    end: -10,
+    minWidth: 16,
+    height: 16,
+    paddingHorizontal: 3,
+    borderRadius: radius.full,
+    backgroundColor: colors.action.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  badgeText: {
+    fontSize: 10,
+    lineHeight: 12,
+    fontWeight: '700',
+    writingDirection: 'ltr',
   },
 });

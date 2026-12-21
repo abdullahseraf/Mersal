@@ -51,6 +51,8 @@ export function createApp(options: AppOptions = {}) {
 
   app.use('/api/v1/auth/send-otp', limiter(60 * 60 * 1000, 10));
   app.use('/api/v1/auth/verify-otp', limiter(15 * 60 * 1000, 30));
+  app.use('/api/v1/users/me/phone/send-otp', limiter(60 * 60 * 1000, 10));
+  app.use('/api/v1/users/me/phone/verify-otp', limiter(15 * 60 * 1000, 30));
   app.use('/api/v1/admin/login', limiter(15 * 60 * 1000, 10));
   app.use('/api/v1/support', limiter(60 * 60 * 1000, 20));
 

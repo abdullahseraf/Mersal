@@ -241,6 +241,16 @@ export const mersalApi = {
         body: JSON.stringify(patch),
       }),
     deleteMe: () => apiRequest<{ deleted: boolean }>('/users/me', { method: 'DELETE' }),
+    sendPhoneChangeOtp: (phone: string) =>
+      apiRequest<{ sent: boolean }>('/users/me/phone/send-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone }),
+      }),
+    verifyPhoneChangeOtp: (phone: string, code: string) =>
+      apiRequest<{ user: User }>('/users/me/phone/verify-otp', {
+        method: 'POST',
+        body: JSON.stringify({ phone, code }),
+      }),
   },
   pricing: {
     get: () => apiRequest<{ pricing: ServerPricing }>('/pricing'),

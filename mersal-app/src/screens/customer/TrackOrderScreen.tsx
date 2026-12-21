@@ -75,14 +75,32 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
       const m = text.match(/\((\d+\.\d+),\s*(\d+\.\d+)\)/);
       return m ? { latitude: Number(m[1]), longitude: Number(m[2]) } : null;
     };
-    const pickup = parseCoord(order?.pickupAddress) ?? { latitude: 33.5045, longitude: 36.256 };
-    const dropoff = parseCoord(order?.dropoffAddress) ?? { latitude: 33.5168, longitude: 36.298 };
-    const courierPos = {
-      latitude: (pickup.latitude + dropoff.latitude) / 2 + (status === 'in_transit' ? 0.002 : -0.002),
-      longitude: (pickup.longitude + dropoff.longitude) / 2,
-    };
+    const pickup =
+      order?.pickupLatitude !== undefined && order?.pickupLongitude !== undefined
+        ? { latitude: order.pickupLatitude, longitude: order.pickupLongitude }
+        : (parseCoord(order?.pickupAddress) ?? { latitude: 33.5045, longitude: 36.256 });
+    const dropoff =
+      order?.dropoffLatitude !== undefined && order?.dropoffLongitude !== undefined
+        ? { latitude: order.dropoffLatitude, longitude: order.dropoffLongitude }
+        : (parseCoord(order?.dropoffAddress) ?? { latitude: 33.5168, longitude: 36.298 });
+    const courierPos =
+      courier?.latitude !== undefined && courier?.longitude !== undefined
+        ? { latitude: courier.latitude, longitude: courier.longitude }
+        : {
+            latitude: (pickup.latitude + dropoff.latitude) / 2,
+            longitude: (pickup.longitude + dropoff.longitude) / 2,
+          };
     return { pickup, dropoff, courierPos };
-  }, [order?.pickupAddress, order?.dropoffAddress, status]);
+  }, [
+    order?.pickupLatitude,
+    order?.pickupLongitude,
+    order?.dropoffLatitude,
+    order?.dropoffLongitude,
+    order?.pickupAddress,
+    order?.dropoffAddress,
+    courier?.latitude,
+    courier?.longitude,
+  ]);
 
   return (
     <View style={styles.container}>
@@ -172,7 +190,7 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
         style={[
           styles.sheet,
           shadows.overlay,
-          { paddingBottom: Math.max(insets.bottom, spacing.xs) },
+          { paddingBottom: Math.max(insets.bottom, spacing.lg) },
         ]}
       >
         <View style={styles.handle} />
@@ -410,6 +428,7 @@ const styles = StyleSheet.create({
   codeDigits: {
     letterSpacing: 3,
     textAlign: 'center',
+    writingDirection: 'ltr',
     paddingVertical: spacing.xs,
   },
   codeFooter: {

@@ -1,11 +1,20 @@
 import React, { useState } from 'react';
-import { View, StyleSheet, KeyboardAvoidingView, Platform, ScrollView } from 'react-native';
+import {
+  Alert,
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
+} from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
 import {
   AnimatedEntrance,
   AuthBrandHeader,
+  Avatar,
   Checkbox,
   MersalButton,
   MersalInput,
@@ -17,6 +26,8 @@ import { ROUTES } from '../../constants/routes';
 import { colors, sizes, spacing } from '../../theme';
 import { errorMessage, mersalApi } from '../../services/api';
 import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
+import { pickImageDataUrl } from '../../utils/imagePicker';
+import { haptics } from '../../utils/haptics';
 
 type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S2_COMPLETE_PROFILE>;
 
@@ -27,12 +38,29 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [phone, setPhone] = useState(route.params?.phone ?? '');
+  const [avatarUrl, setAvatarUrl] = useState<string | undefined>();
   const [agreed, setAgreed] = useState(false);
 
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | undefined>();
   const nameValid = isValidLettersOnlyName(name);
   const canSubmit = nameValid && phone.replace(/\D/g, '').length >= 9 && agreed;
+
+  const pickAvatar = async () => {
+    const res = await pickImageDataUrl();
+    if (res.status === 'denied') {
+      Alert.alert('تنبيه', 'يرجى السماح بالوصول إلى الصور لاختيار الصورة الشخصية.');
+      return;
+    }
+    if (res.status === 'error') {
+      Alert.alert('خطأ', 'تعذّر فتح معرض الصور');
+      return;
+    }
+    if (res.status === 'ok') {
+      haptics.selection();
+      setAvatarUrl(res.dataUrl);
+    }
+  };
 
   const handleSubmit = async () => {
     if (!isValidLettersOnlyName(name)) {
@@ -47,6 +75,7 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
       navigation.navigate(ROUTES.S2_OTP, {
         phone: clean,
         name: name.trim(),
+        avatarUrl: avatarUrl && avatarUrl.length <= 440_000 ? avatarUrl : undefined,
         mode: 'register',
       });
     } catch (err) {
@@ -72,6 +101,15 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
         <View style={styles.body}>
           <AnimatedEntrance delay={40}>
             <MersalText variant="h1">إنشاء حساب</MersalText>
+          </AnimatedEntrance>
+
+          <AnimatedEntrance delay={70} style={styles.avatarWrap}>
+            <TouchableOpacity onPress={pickAvatar} activeOpacity={0.85} style={styles.avatarBtn}>
+              <Avatar name={name || 'م'} uri={avatarUrl} size="L" />
+              <MersalText variant="caption" color={colors.action.primary}>
+                {avatarUrl ? 'تغيير الصورة الشخصية' : 'إضافة صورة شخصية (اختياري)'}
+              </MersalText>
+            </TouchableOpacity>
           </AnimatedEntrance>
 
           <AnimatedEntrance delay={100}>
@@ -106,7 +144,7 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
 
         <AnimatedEntrance
           delay={260}
-          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
         >
           <MersalButton
             title="إنشاء حساب"
@@ -134,6 +172,13 @@ const styles = StyleSheet.create({
     paddingTop: spacing.md,
     paddingBottom: spacing.lg,
     gap: spacing.lg,
+  },
+  avatarWrap: {
+    alignItems: 'center',
+  },
+  avatarBtn: {
+    alignItems: 'center',
+    gap: spacing.xs,
   },
   footer: {
     paddingHorizontal: sizes.screenPaddingHorizontal,

@@ -65,7 +65,7 @@ export const IntroScreen: React.FC<Props> = ({ navigation }) => {
         </AnimatedEntrance>
       </View>
 
-      <AnimatedEntrance delay={220} style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
+      <AnimatedEntrance delay={220} style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
         <MersalButton
           title="التالي"
           onPress={() => navigation.navigate(ROUTES.S1_PERMISSIONS)}

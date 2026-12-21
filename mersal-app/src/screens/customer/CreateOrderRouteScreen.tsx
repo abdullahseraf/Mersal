@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import {
   ScrollView,
   View,
@@ -19,7 +19,7 @@ import {
   ScreenContainer,
   Stepper,
 } from '../../components';
-import { useOrders } from '../../hooks';
+import { useApp, useOrders } from '../../hooks';
 import { CustomerStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, spacing, typography } from '../../theme';
@@ -32,6 +32,16 @@ type Props = NativeStackScreenProps<CustomerStackParamList, typeof ROUTES.C2_ROU
 export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
   const { draft, updateDraft } = useOrders();
+  const { user } = useApp();
+
+  // Pre-fill the recipient with the account holder's own details (the common "send it to me" case).
+  // Both fields stay fully editable; we only fill when the draft has no recipient yet.
+  useEffect(() => {
+    if (!user || draft.recipientName || draft.recipientPhone) return;
+    const localPhone = user.phone.replace(/^\+963/, '0');
+    updateDraft({ recipientName: user.name ?? '', recipientPhone: localPhone });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id]);
 
   const canContinue =
     draft.pickupAddress.trim().length >= 3 &&

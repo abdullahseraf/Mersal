@@ -15,7 +15,11 @@ import {
 } from '../../components';
 import { CourierRegistrationDetail, errorMessage, mersalApi } from '../../services/api';
 import { colors, spacing } from '../../theme';
+import { useFooterPadding } from '../../hooks';
 import { haptics } from '../../utils/haptics';
+import { pickImageDataUrl } from '../../utils/imagePicker';
+
+type DocKey = 'idFrontUrl' | 'idBackUrl' | 'vehiclePhotoUrl';
 
 const VEHICLE_TYPES: { value: 'motorcycle' | 'car' | 'bicycle'; label: string }[] = [
   { value: 'motorcycle', label: 'دراجة نارية' },
@@ -27,11 +31,13 @@ const VEHICLE_TYPES: { value: 'motorcycle' | 'car' | 'bicycle'; label: string }[
  * D5.1 معلومات المركبة + D5.2 الوثائق — Wired to backend
  */
 export const CourierVehicleScreen: React.FC = () => {
+  const footerPadding = useFooterPadding();
   const [detail, setDetail] = useState<CourierRegistrationDetail | null>(null);
   const [vehicleType, setVehicleType] = useState<'motorcycle' | 'car' | 'bicycle'>('motorcycle');
   const [vehicleModel, setVehicleModel] = useState('');
   const [plateNumber, setPlateNumber] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingDoc, setUploadingDoc] = useState<DocKey | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -73,6 +79,40 @@ export const CourierVehicleScreen: React.FC = () => {
     }
   };
 
+  // The server only accepts document changes after a rejection; an approved or in-review
+  // file is locked, so we explain that instead of letting the tap fail silently.
+  const handleDocPress = async (key: DocKey) => {
+    if (uploadingDoc) return;
+    if (detail?.registrationStatus === 'approved') {
+      Alert.alert('الوثيقة معتمدة', 'تم اعتماد وثائقك. لتعديلها تواصل مع الدعم.');
+      return;
+    }
+    if (detail?.registrationStatus === 'underReview') {
+      Alert.alert('قيد المراجعة', 'طلبك قيد المراجعة حالياً، لا يمكن تعديل الوثائق قبل الرد.');
+      return;
+    }
+    const picked = await pickImageDataUrl();
+    if (picked.status === 'denied') {
+      Alert.alert('الصلاحية مطلوبة', 'يرجى السماح بالوصول للصور لاختيار الوثيقة');
+      return;
+    }
+    if (picked.status === 'error') {
+      Alert.alert('تعذّر الفتح', 'تعذر فتح معرض الصور');
+      return;
+    }
+    if (picked.status !== 'ok') return;
+    setUploadingDoc(key);
+    try {
+      await mersalApi.courier.uploadDocuments({ [key]: picked.dataUrl });
+      haptics.success();
+      await load();
+    } catch (err) {
+      Alert.alert('تعذّر رفع الوثيقة', errorMessage(err));
+    } finally {
+      setUploadingDoc(null);
+    }
+  };
+
   const typeLabel =
     VEHICLE_TYPES.find((v) => v.value === vehicleType)?.label ?? 'دراجة نارية';
 
@@ -82,7 +122,7 @@ export const CourierVehicleScreen: React.FC = () => {
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: footerPadding }]}
       >
         <AnimatedEntrance delay={20}>
           <VehicleCard
@@ -127,18 +167,21 @@ export const CourierVehicleScreen: React.FC = () => {
           <SectionHeader title="الوثائق الرسمية" />
           <DocumentRow
             title="الهوية الشخصية (الوجه الأمامي)"
-            subtitle={detail?.idFrontUrl ? 'تم الرفع' : 'غير مرفقة'}
+            subtitle={uploadingDoc === 'idFrontUrl' ? 'جاري الرفع...' : detail?.idFrontUrl ? 'تم الرفع' : 'غير مرفقة'}
             status={detail?.idFrontUrl ? 'uploaded' : 'missing'}
+            onPress={() => handleDocPress('idFrontUrl')}
           />
           <DocumentRow
             title="الهوية الشخصية (الوجه الخلفي)"
-            subtitle={detail?.idBackUrl ? 'تم الرفع' : 'غير مرفقة'}
+            subtitle={uploadingDoc === 'idBackUrl' ? 'جاري الرفع...' : detail?.idBackUrl ? 'تم الرفع' : 'غير مرفقة'}
             status={detail?.idBackUrl ? 'uploaded' : 'missing'}
+            onPress={() => handleDocPress('idBackUrl')}
           />
           <DocumentRow
             title="صورة المركبة"
-            subtitle={detail?.vehiclePhotoUrl ? 'تم الرفع' : 'اختيارية'}
+            subtitle={uploadingDoc === 'vehiclePhotoUrl' ? 'جاري الرفع...' : detail?.vehiclePhotoUrl ? 'تم الرفع' : 'اختيارية'}
             status={detail?.vehiclePhotoUrl ? 'uploaded' : 'missing'}
+            onPress={() => handleDocPress('vehiclePhotoUrl')}
           />
           {detail?.rejectionReason ? (
             <MersalText variant="caption" color={colors.status.error}>

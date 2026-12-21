@@ -132,6 +132,7 @@ export const App: React.FC = () => {
     fragileFeeSyp: '5000',
     perKmFeeSyp: '0',
   });
+  const [subStartDates, setSubStartDates] = useState<Record<string, string>>({});
   const [subDates, setSubDates] = useState<Record<string, string>>({});
 
   useEffect(() => {
@@ -855,6 +856,8 @@ export const App: React.FC = () => {
                       label: c.subscriptionState,
                       cls: 'badge-info',
                     };
+                    const currentStartVal =
+                      subStartDates[c.id] ?? c.subscriptionStartsAt.slice(0, 10);
                     const currentDateVal =
                       subDates[c.id] ?? c.subscriptionExpiresAt.slice(0, 10);
                     return (
@@ -874,6 +877,19 @@ export const App: React.FC = () => {
                           <div className="actions-row" style={{ alignItems: 'center' }}>
                             <input
                               type="date"
+                              aria-label="تاريخ بداية الاشتراك"
+                              title="تاريخ بداية الاشتراك"
+                              className="input"
+                              style={{ height: 34, fontSize: 12 }}
+                              value={currentStartVal}
+                              onChange={(e) =>
+                                setSubStartDates((prev) => ({ ...prev, [c.id]: e.target.value }))
+                              }
+                            />
+                            <input
+                              type="date"
+                              aria-label="تاريخ انتهاء الاشتراك"
+                              title="تاريخ انتهاء الاشتراك"
                               className="input"
                               style={{ height: 34, fontSize: 12 }}
                               value={currentDateVal}
@@ -889,6 +905,9 @@ export const App: React.FC = () => {
                                   `sub-date-${c.id}`,
                                   () =>
                                     adminApi.updateCourier(c.id, {
+                                      subscriptionStartsAt: new Date(
+                                        `${currentStartVal}T00:00:00.000Z`
+                                      ).toISOString(),
                                       subscriptionExpiresAt: new Date(
                                         `${currentDateVal}T23:59:59.000Z`
                                       ).toISOString(),
@@ -898,11 +917,11 @@ export const App: React.FC = () => {
                                           ? 'active'
                                           : 'expired',
                                     }),
-                                  'تم تحديث تاريخ انتهاء الاشتراك'
+                                  'تم تحديث تواريخ الاشتراك'
                                 )
                               }
                             >
-                              حفظ التاريخ
+                              حفظ التواريخ
                             </button>
                             <select
                               className="select"

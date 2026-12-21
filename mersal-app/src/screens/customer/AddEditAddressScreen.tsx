@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ScrollView,
   View,
@@ -7,7 +7,10 @@ import {
   KeyboardAvoidingView,
   Platform,
   Alert,
+  TextInput,
+  ActivityIndicator,
 } from 'react-native';
+import MapView, { Region } from 'react-native-maps';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
@@ -24,9 +27,10 @@ import { useOrders } from '../../hooks';
 import { CustomerStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { images } from '../../assets/images';
-import { colors, radius, spacing } from '../../theme';
+import { colors, radius, spacing, typography } from '../../theme';
 import { haptics } from '../../utils/haptics';
 import { errorMessage } from '../../services/api';
+import { searchPlace } from '../../services/geocode';
 
 type Props = NativeStackScreenProps<CustomerStackParamList, typeof ROUTES.C4_ADD_EDIT_ADDRESS>;
 
@@ -44,6 +48,40 @@ export const AddEditAddressScreen: React.FC<Props> = ({ navigation, route }) => 
   const [details, setDetails] = useState(existing?.details ?? '');
   const [isDefault, setIsDefault] = useState(existing?.isDefault ?? false);
   const [busy, setBusy] = useState(false);
+  const [coords, setCoords] = useState({
+    latitude: existing?.latitude ?? 33.5138,
+    longitude: existing?.longitude ?? 36.2765,
+  });
+  const [search, setSearch] = useState('');
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const mapRef = useRef<MapView | null>(null);
+
+  const initialRegion: Region = {
+    latitude: coords.latitude,
+    longitude: coords.longitude,
+    latitudeDelta: existing ? 0.01 : 0.035,
+    longitudeDelta: existing ? 0.01 : 0.035,
+  };
+
+  const handleSearch = async () => {
+    const query = search.trim();
+    if (query.length < 2 || searching) return;
+    setSearching(true);
+    setSearchError(null);
+    const hit = await searchPlace(query);
+    setSearching(false);
+    if (!hit) {
+      setSearchError('ما لقينا هالمكان، جرّب اسم الحي أو المنطقة');
+      return;
+    }
+    setCoords({ latitude: hit.latitude, longitude: hit.longitude });
+    mapRef.current?.animateToRegion(
+      { latitude: hit.latitude, longitude: hit.longitude, latitudeDelta: 0.01, longitudeDelta: 0.01 },
+      350
+    );
+    if (!details.trim()) setDetails(hit.label);
+  };
 
   const canSave = label.trim().length >= 2 && details.trim().length >= 4;
 
@@ -56,6 +94,8 @@ export const AddEditAddressScreen: React.FC<Props> = ({ navigation, route }) => 
           label: label.trim(),
           details: details.trim(),
           area,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
           isDefault,
         });
       } else {
@@ -63,8 +103,8 @@ export const AddEditAddressScreen: React.FC<Props> = ({ navigation, route }) => 
           label: label.trim(),
           details: details.trim(),
           area,
-          latitude: 33.51,
-          longitude: 36.28,
+          latitude: coords.latitude,
+          longitude: coords.longitude,
           isDefault,
         });
       }
@@ -103,17 +143,53 @@ export const AddEditAddressScreen: React.FC<Props> = ({ navigation, route }) => 
           contentContainerStyle={styles.scrollContent}
         >
           <AnimatedEntrance delay={20}>
+            <View style={styles.searchBox}>
+              <TextInput
+                value={search}
+                onChangeText={setSearch}
+                placeholder="ابحث عن حي أو شارع أو مكان..."
+                placeholderTextColor={colors.text.secondary}
+                style={styles.searchInput}
+                returnKeyType="search"
+                onSubmitEditing={handleSearch}
+              />
+              {searching && <ActivityIndicator size="small" color={colors.action.primary} />}
+            </View>
+            {searchError ? (
+              <MersalText variant="caption" color={colors.status.error}>
+                {searchError}
+              </MersalText>
+            ) : null}
             <View style={styles.mapPreview}>
-              <ImageBackground source={images.cityMapBg} resizeMode="cover" style={styles.mapBg}>
-                <View style={styles.mapOverlay}>
-                  <View style={styles.hintPill}>
-                    <MersalText variant="caption" color={colors.text.primary}>
-                      اسحب الخريطة لتعديل الموقع
-                    </MersalText>
+              {Platform.OS === 'web' ? (
+                <ImageBackground source={images.cityMapBg} resizeMode="cover" style={styles.mapBg}>
+                  <View style={styles.mapOverlay}>
+                    <MapMarker type="pickup" />
                   </View>
-                  <MapMarker type="pickup" />
-                </View>
-              </ImageBackground>
+                </ImageBackground>
+              ) : (
+                <>
+                  <MapView
+                    ref={mapRef}
+                    style={StyleSheet.absoluteFill}
+                    initialRegion={initialRegion}
+                    onRegionChangeComplete={(r) =>
+                      setCoords({ latitude: r.latitude, longitude: r.longitude })
+                    }
+                    userInterfaceStyle="dark"
+                    showsUserLocation
+                    showsMyLocationButton={false}
+                  />
+                  <View pointerEvents="none" style={styles.pinCenter}>
+                    <View style={styles.hintPill}>
+                      <MersalText variant="caption" color={colors.text.primary}>
+                        اسحب الخريطة لتعديل الموقع
+                      </MersalText>
+                    </View>
+                    <MapMarker type="pickup" />
+                  </View>
+                </>
+              )}
             </View>
           </AnimatedEntrance>
 
@@ -173,8 +249,31 @@ const styles = StyleSheet.create({
     paddingBottom: spacing.xl,
     gap: spacing.md,
   },
+  searchBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    paddingHorizontal: spacing.md,
+  },
+  searchInput: {
+    flex: 1,
+    height: 46,
+    color: colors.text.primary,
+    ...typography.bodyMedium,
+    textAlign: 'right',
+  },
+  pinCenter: {
+    ...StyleSheet.absoluteFill,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.sm,
+  },
   mapPreview: {
-    height: 180,
+    height: 220,
     borderRadius: radius.xl,
     overflow: 'hidden',
     borderWidth: 1,

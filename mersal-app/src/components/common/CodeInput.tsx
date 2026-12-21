@@ -35,7 +35,7 @@ export const CodeInput: React.FC<CodeInputProps> = ({
                 error ? styles.cellError : null,
               ]}
             >
-              <MersalText variant="h2" align="center">
+              <MersalText variant="h2" align="center" style={styles.digit}>
                 {char}
               </MersalText>
             </View>
@@ -64,9 +64,13 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   row: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
+    direction: 'ltr',
     justifyContent: 'center',
     gap: spacing.sm,
+  },
+  digit: {
+    writingDirection: 'ltr',
   },
   cell: {
     flex: 1,

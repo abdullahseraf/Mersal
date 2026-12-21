@@ -1,4 +1,3 @@
-export { PlaceholderScreen } from './shared/PlaceholderScreen';
 export { SplashScreen } from './shared/SplashScreen';
 export { IntroScreen } from './shared/IntroScreen';
 export { PermissionsScreen } from './shared/PermissionsScreen';

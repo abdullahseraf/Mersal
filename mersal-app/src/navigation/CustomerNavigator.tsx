@@ -32,21 +32,27 @@ import {
   CourierRegistrationStatusScreen,
 } from '../screens';
 import { MersalBottomNav, BottomNavTabConfig } from '../components';
+import { useOrders } from '../hooks';
 
 const Tab = createBottomTabNavigator<CustomerTabParamList>();
 const Stack = createNativeStackNavigator<CustomerStackParamList>();
 
-const CUSTOMER_TAB_CONFIG: Record<string, BottomNavTabConfig> = {
-  [ROUTES.C1_HOME]: { icon: 'home-1', label: 'الرئيسية' },
-  [ROUTES.C4_MY_ORDERS]: { icon: 'package', label: 'طلباتي' },
-  [ROUTES.S5_SETTINGS]: { icon: 'settings', label: 'الإعدادات' },
-};
-
 const CustomerTabs: React.FC = () => {
+  const { activeOrder } = useOrders();
+  const tabConfig: Record<string, BottomNavTabConfig> = {
+    [ROUTES.C1_HOME]: { icon: 'home-1', label: 'الرئيسية' },
+    [ROUTES.C4_MY_ORDERS]: {
+      icon: 'package',
+      label: 'طلباتي',
+      badge: Boolean(activeOrder),
+    },
+    [ROUTES.S5_SETTINGS]: { icon: 'settings', label: 'الإعدادات' },
+  };
+
   return (
     <Tab.Navigator
       screenOptions={{ headerShown: false }}
-      tabBar={(props) => <MersalBottomNav {...props} tabConfig={CUSTOMER_TAB_CONFIG} />}
+      tabBar={(props) => <MersalBottomNav {...props} tabConfig={tabConfig} />}
     >
       <Tab.Screen name={ROUTES.C1_HOME} component={CustomerHomeScreen} />
       <Tab.Screen name={ROUTES.C4_MY_ORDERS} component={MyOrdersScreen} />

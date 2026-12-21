@@ -19,7 +19,11 @@ export type OrderPayer = 'sender' | 'recipient';
 
 export interface OrderDraft {
   pickupAddress: string;
+  pickupLatitude?: number;
+  pickupLongitude?: number;
   dropoffAddress: string;
+  dropoffLatitude?: number;
+  dropoffLongitude?: number;
   recipientName: string;
   recipientPhone: string;
   itemType: string;
@@ -67,13 +71,24 @@ const EMPTY_DRAFT: OrderDraft = {
   payer: 'sender',
 };
 
-// Display-only estimate; the server computes the real price when the order is created.
-const SIZE_FARE: Record<PackageSize, number> = {
+// Offline fallback only: the real fares come from the admin pricing (GET /pricing) and the
+// server computes the final price when the order is created.
+const DEFAULT_SIZE_FARE: Record<PackageSize, number> = {
   small: 25000,
   medium: 35000,
   large: 50000,
 };
-const FRAGILE_FEE = 5000;
+const DEFAULT_FRAGILE_FEE = 5000;
+
+function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLon = toRad(lon2 - lon1);
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
 
 const ACTIVE = ['searching', 'accepted', 'picked_up', 'in_transit'];
 const POLL_INTERVAL_MS = 5000;
@@ -94,6 +109,15 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const [favoriteCouriers, setFavoriteCouriers] = useState<CourierSummary[]>([]);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [fares, setFares] = useState<{
+    sizes: Record<PackageSize, number>;
+    fragile: number;
+    perKm: number;
+  }>({
+    sizes: DEFAULT_SIZE_FARE,
+    fragile: DEFAULT_FRAGILE_FEE,
+    perKm: 0,
+  });
 
   const activeOrder = useMemo(() => orders.find((o) => ACTIVE.includes(o.status)) ?? null, [orders]);
 
@@ -116,6 +140,22 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       setSavedAddresses(a.addresses.map(toAddress));
       setFavoriteCouriers(f.couriers.map((c) => toCourier(c, true)));
       setLoadError(null);
+      mersalApi.pricing
+        .get()
+        .then(({ pricing }) =>
+          setFares({
+            sizes: {
+              small: pricing.smallFareSyp,
+              medium: pricing.mediumFareSyp,
+              large: pricing.largeFareSyp,
+            },
+            fragile: pricing.fragileFeeSyp,
+            perKm: pricing.perKmFeeSyp ?? 0,
+          })
+        )
+        .catch(() => {
+          // keep the last known fares
+        });
     } catch (err) {
       setLoadError(err instanceof Error ? err.message : 'تعذّر تحميل البيانات');
     }
@@ -187,15 +227,45 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const resetDraft = useCallback(() => setDraft(EMPTY_DRAFT), []);
 
   const computePrice = useCallback(() => {
-    const baseFare = SIZE_FARE[draft.itemSize];
-    const fragileFee = draft.fragile ? FRAGILE_FEE : 0;
+    let distanceFee = 0;
+    if (
+      fares.perKm > 0 &&
+      draft.pickupLatitude !== undefined &&
+      draft.pickupLongitude !== undefined &&
+      draft.dropoffLatitude !== undefined &&
+      draft.dropoffLongitude !== undefined
+    ) {
+      const km = haversineKm(
+        draft.pickupLatitude,
+        draft.pickupLongitude,
+        draft.dropoffLatitude,
+        draft.dropoffLongitude
+      );
+      distanceFee = Math.round(km * fares.perKm);
+    }
+    const baseFare = fares.sizes[draft.itemSize] + distanceFee;
+    const fragileFee = draft.fragile ? fares.fragile : 0;
     return { baseFare, fragileFee, total: baseFare + fragileFee };
-  }, [draft.itemSize, draft.fragile]);
+  }, [
+    draft.itemSize,
+    draft.fragile,
+    draft.pickupLatitude,
+    draft.pickupLongitude,
+    draft.dropoffLatitude,
+    draft.dropoffLongitude,
+    fares,
+  ]);
 
   const createOrderFromDraft = useCallback(async (): Promise<Order> => {
     const { order } = await mersalApi.orders.create({
       pickupAddress: draft.pickupAddress.trim(),
+      ...(draft.pickupLatitude !== undefined && draft.pickupLongitude !== undefined
+        ? { pickupLatitude: draft.pickupLatitude, pickupLongitude: draft.pickupLongitude }
+        : {}),
       dropoffAddress: draft.dropoffAddress.trim(),
+      ...(draft.dropoffLatitude !== undefined && draft.dropoffLongitude !== undefined
+        ? { dropoffLatitude: draft.dropoffLatitude, dropoffLongitude: draft.dropoffLongitude }
+        : {}),
       recipientName: draft.recipientName.trim(),
       recipientPhone: draft.recipientPhone.replace(/\D/g, ''),
       itemType: draft.itemType.trim(),

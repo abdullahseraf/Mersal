@@ -1,4 +1,9 @@
-export const LETTERS_ONLY_REGEX = /^[\u0600-\u06FFa-zA-Z\s]+$/;
+/**
+ * Letters only: Arabic letters (+ tashkeel), Latin letters and spaces.
+ * Deliberately NOT the whole U+0600–U+06FF block: it also contains Arabic-Indic digits (٠-٩)
+ * and Arabic punctuation (، ؛ ؟ ٪), which must be rejected.
+ */
+export const LETTERS_ONLY_REGEX = /^[\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670a-zA-Z\s]+$/;
 
 export function isValidLettersOnlyName(raw: string): boolean {
   const trimmed = raw.trim();
@@ -6,5 +11,5 @@ export function isValidLettersOnlyName(raw: string): boolean {
 }
 
 export function stripNonLetters(raw: string): string {
-  return raw.replace(/[^\u0600-\u06FFa-zA-Z\s]/g, '');
+  return raw.replace(/[^\u0621-\u063A\u0641-\u064A\u064B-\u0652\u0670a-zA-Z\s]/g, '');
 }

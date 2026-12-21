@@ -1,11 +1,19 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Animated, Easing, ScrollView, View, TouchableOpacity, ImageBackground, StyleSheet } from 'react-native';
+import {
+  ScrollView,
+  View,
+  TouchableOpacity,
+  StyleSheet,
+  Platform,
+} from 'react-native';
+import MapView, { Marker } from 'react-native-maps';
 import * as Location from 'expo-location';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
   AppHeader,
+  MapMarker,
   MersalButton,
   MersalIcon,
   MersalText,
@@ -14,9 +22,10 @@ import {
 } from '../../components';
 import { useApp } from '../../hooks';
 import { AvailableOrder, CourierOrder, errorMessage, mersalApi, ServerOrder } from '../../services/api';
+import { subscribeToAvailableOrders } from '../../services/sse';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
-import { images } from '../../assets/images';
+import { getMockCourierCoords } from '../../services/devLocation';
 import { colors, radius, spacing } from '../../theme';
 
 /**
@@ -36,6 +45,7 @@ export const CourierHomeScreen: React.FC = () => {
   const [activeAssigned, setActiveAssigned] = useState<ServerOrder | null>(null);
   const [available, setAvailable] = useState<AvailableOrder[]>([]);
   const [acceptingId, setAcceptingId] = useState<string | null>(null);
+  const [hasUnread, setHasUnread] = useState(false);
   // Guards against a slow status load overwriting a newer toggle.
   const onlineRequest = useRef(0);
 
@@ -101,6 +111,10 @@ export const CourierHomeScreen: React.FC = () => {
     useCallback(() => {
       syncOnline(mersalApi.courier.status);
       loadCourierDashboard();
+      mersalApi.notifications
+        .list()
+        .then((res) => setHasUnread(res.notifications.some((n) => n.unread)))
+        .catch(() => {});
     }, [syncOnline, loadCourierDashboard])
   );
 
@@ -108,27 +122,45 @@ export const CourierHomeScreen: React.FC = () => {
     if (!isOnline) return;
     const pushLocation = async () => {
       try {
-        const perm = await Location.getForegroundPermissionsAsync();
-        if (!perm.granted) return;
-        const pos = await Location.getCurrentPositionAsync({});
-        setCourierCoords({ latitude: pos.coords.latitude, longitude: pos.coords.longitude });
-        await mersalApi.courier.updateLocation(pos.coords.latitude, pos.coords.longitude);
+        let coords = getMockCourierCoords();
+        if (!coords) {
+          const perm = await Location.getForegroundPermissionsAsync();
+          if (!perm.granted) return;
+          const pos = await Location.getCurrentPositionAsync({});
+          coords = { latitude: pos.coords.latitude, longitude: pos.coords.longitude };
+        }
+        setCourierCoords(coords);
+        await mersalApi.courier.updateLocation(coords.latitude, coords.longitude);
       } catch {
         // Ignore transient GPS errors
       }
     };
     pushLocation();
     loadAvailable();
+    const unsubscribe = subscribeToAvailableOrders({
+      onOrderEvent: () => {
+        loadAvailable();
+      },
+      onSubscriptionExpired: (msg) => {
+        setSubExpired(true);
+        setIsOnline(false);
+        setOnlineError(msg);
+        setAvailable([]);
+      },
+    });
     const id = setInterval(() => {
-      loadAvailable();
       pushLocation();
-    }, 8000);
-    return () => clearInterval(id);
+    }, 15000);
+    return () => {
+      unsubscribe();
+      clearInterval(id);
+    };
   }, [isOnline, loadAvailable]);
 
   // تتبع GPS للمندوب أثناء كونه online
   useEffect(() => {
-    if (!isOnline) return;
+    // With a mock location (dev testing) the real GPS must not overwrite it.
+    if (!isOnline || getMockCourierCoords()) return;
     let sub: Location.LocationSubscription | undefined;
     let cancelled = false;
     (async () => {
@@ -170,56 +202,13 @@ export const CourierHomeScreen: React.FC = () => {
       setAcceptingId(null);
     }
   };
-  const pulseScale = useRef(new Animated.Value(0.92)).current;
-  const pulseOpacity = useRef(new Animated.Value(0.75)).current;
-
-  useEffect(() => {
-    if (!isOnline) {
-      pulseScale.setValue(0.92);
-      pulseOpacity.setValue(0.3);
-      return;
-    }
-    const loop = Animated.loop(
-      Animated.parallel([
-        Animated.sequence([
-          Animated.timing(pulseScale, {
-            toValue: 1.18,
-            duration: 1400,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseScale, {
-            toValue: 0.92,
-            duration: 1400,
-            easing: Easing.inOut(Easing.ease),
-            useNativeDriver: true,
-          }),
-        ]),
-        Animated.sequence([
-          Animated.timing(pulseOpacity, {
-            toValue: 0.25,
-            duration: 1400,
-            useNativeDriver: true,
-          }),
-          Animated.timing(pulseOpacity, {
-            toValue: 0.75,
-            duration: 1400,
-            useNativeDriver: true,
-          }),
-        ]),
-      ])
-    );
-    loop.start();
-    return () => loop.stop();
-  }, [isOnline, pulseOpacity, pulseScale]);
-
   return (
     <ScreenContainer edges={['top']}>
       <AppHeader
         type="home"
         subtitle="مرحباً،"
-        title={user?.name ?? 'أحمد'}
-        hasUnreadNotifications
+        title={user?.name ?? ''}
+        hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
       />
 
@@ -258,6 +247,10 @@ export const CourierHomeScreen: React.FC = () => {
                     longitudeDelta: 0.045,
                   }}
                   userInterfaceStyle="dark"
+                  scrollEnabled={false}
+                  zoomEnabled={false}
+                  rotateEnabled={false}
+                  pitchEnabled={false}
                 >
                   <Marker coordinate={courierCoords} title="موقعك الحالي">
                     <MapMarker type="courier" />
@@ -508,40 +501,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     position: 'relative',
-  },
-  coverageOuter: {
-    width: 170,
-    height: 170,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(198, 246, 59, 0.10)',
-    borderWidth: 1.5,
-    borderStyle: 'dashed',
-    borderColor: 'rgba(198, 246, 59, 0.45)',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  coverageInner: {
-    position: 'absolute',
-    width: 96,
-    height: 96,
-    borderRadius: radius.full,
-    backgroundColor: 'rgba(198, 246, 59, 0.22)',
-  },
-  courierDot: {
-    width: 28,
-    height: 28,
-    borderRadius: radius.full,
-    backgroundColor: colors.background.base,
-    borderWidth: 2,
-    borderColor: colors.text.primary,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  courierDotCore: {
-    width: 10,
-    height: 10,
-    borderRadius: radius.full,
-    backgroundColor: colors.action.primary,
   },
   coveragePill: {
     position: 'absolute',

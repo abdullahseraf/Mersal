@@ -60,7 +60,7 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
         </Animated.View>
       </View>
 
-      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
         <MersalText variant="caption" color={colors.text.secondary} align="center">
           v1.0.0
         </MersalText>

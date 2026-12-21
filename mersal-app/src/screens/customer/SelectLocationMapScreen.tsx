@@ -6,6 +6,7 @@ import {
   ScrollView,
   StyleSheet,
   Platform,
+  ActivityIndicator,
 } from 'react-native';
 import MapView, { Region } from 'react-native-maps';
 import { useNavigation, useRoute } from '@react-navigation/native';
@@ -21,6 +22,7 @@ import {
   SectionHeader,
 } from '../../components';
 import { useOrders } from '../../hooks';
+import { searchPlace } from '../../services/geocode';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, shadows, sizes, spacing, typography } from '../../theme';
 
@@ -82,14 +84,31 @@ export const SelectLocationMapScreen: React.FC = () => {
     currentValue || 'دمشق، ساحة الأمويين'
   );
   const [region, setRegion] = useState<Region>(DEFAULT_REGION);
+  const [searching, setSearching] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  // Set when the map is moved by code (preset / saved address / search result) so the
+  // resulting onRegionChangeComplete does not overwrite the address we just chose.
+  const programmaticMove = useRef(false);
 
   const filtered = savedAddresses.filter(
     (a) => a.label.includes(search) || a.details.includes(search) || a.area.includes(search)
   );
 
+  const flyTo = (latitude: number, longitude: number) => {
+    const next: Region = { latitude, longitude, latitudeDelta: 0.02, longitudeDelta: 0.02 };
+    programmaticMove.current = true;
+    setRegion(next);
+    mapRef.current?.animateToRegion(next, 350);
+  };
+
   const handleRegionChangeComplete = (next: Region) => {
     setRegion(next);
+    if (programmaticMove.current) {
+      programmaticMove.current = false;
+      return;
+    }
     setSelectedId(undefined);
+    setSearchError(null);
     const fallback = nearestAreaName(next.latitude, next.longitude);
     setMapAddress(`${fallback} (${next.latitude.toFixed(4)}, ${next.longitude.toFixed(4)})`);
   };
@@ -97,24 +116,51 @@ export const SelectLocationMapScreen: React.FC = () => {
   const handleSelectPreset = (area: AreaPreset) => {
     setSelectedId(undefined);
     setSearch('');
+    setSearchError(null);
     setMapAddress(area.name);
-    const next: Region = {
-      latitude: area.latitude,
-      longitude: area.longitude,
-      latitudeDelta: 0.02,
-      longitudeDelta: 0.02,
-    };
-    setRegion(next);
-    mapRef.current?.animateToRegion(next, 350);
+    flyTo(area.latitude, area.longitude);
   };
 
-  const handleConfirm = () => {
+  const handleSearchSubmit = async () => {
+    const query = search.trim();
+    if (query.length < 2 || searching) return;
+    setSearching(true);
+    setSearchError(null);
+    const hit = await searchPlace(query);
+    setSearching(false);
+    if (!hit) {
+      setSearchError('ما لقينا هالمكان، جرّب اسم الحي أو المنطقة');
+      return;
+    }
+    setSelectedId(undefined);
+    setSearch('');
+    setMapAddress(hit.label);
+    flyTo(hit.latitude, hit.longitude);
+  };
+
+  const handleConfirm = async () => {
     const chosen = savedAddresses.find((a) => a.id === selectedId);
-    const value = chosen ? chosen.details : search.trim() || mapAddress || 'دمشق، ساحة الأمويين';
+    let value = chosen ? chosen.details : mapAddress || 'دمشق، ساحة الأمويين';
+    let latitude = chosen ? chosen.latitude : region.latitude;
+    let longitude = chosen ? chosen.longitude : region.longitude;
+
+    // Typed text that was never searched: locate it now so the address and its coordinates match.
+    const typed = search.trim();
+    if (!chosen && typed) {
+      setSearching(true);
+      const hit = await searchPlace(typed);
+      setSearching(false);
+      value = hit ? hit.label : typed;
+      if (hit) {
+        latitude = hit.latitude;
+        longitude = hit.longitude;
+      }
+    }
+
     if (isDropoff) {
-      updateDraft({ dropoffAddress: value });
+      updateDraft({ dropoffAddress: value, dropoffLatitude: latitude, dropoffLongitude: longitude });
     } else {
-      updateDraft({ pickupAddress: value });
+      updateDraft({ pickupAddress: value, pickupLatitude: latitude, pickupLongitude: longitude });
     }
     navigation.goBack();
   };
@@ -158,10 +204,13 @@ export const SelectLocationMapScreen: React.FC = () => {
                   setSearch(t);
                   if (t.trim()) setSelectedId(undefined);
                 }}
-                placeholder="اكتب العنوان أو الحي في دمشق..."
+                placeholder="ابحث عن حي أو شارع أو مكان..."
                 placeholderTextColor={colors.text.secondary}
                 style={styles.searchInput}
+                returnKeyType="search"
+                onSubmitEditing={handleSearchSubmit}
               />
+              {searching && <ActivityIndicator size="small" color={colors.action.primary} />}
             </View>
           </AnimatedEntrance>
 
@@ -189,6 +238,11 @@ export const SelectLocationMapScreen: React.FC = () => {
             {activeLabel}
           </MersalText>
         </View>
+        {searchError ? (
+          <MersalText variant="caption" color={colors.status.error}>
+            {searchError}
+          </MersalText>
+        ) : null}
 
         <ScrollView
           horizontal
@@ -232,14 +286,8 @@ export const SelectLocationMapScreen: React.FC = () => {
                   onPress={() => {
                     setSelectedId(addr.id);
                     setSearch('');
-                    const next: Region = {
-                      latitude: addr.latitude,
-                      longitude: addr.longitude,
-                      latitudeDelta: 0.02,
-                      longitudeDelta: 0.02,
-                    };
-                    setRegion(next);
-                    mapRef.current?.animateToRegion(next, 350);
+                    setSearchError(null);
+                    flyTo(addr.latitude, addr.longitude);
                   }}
                 />
               ))}
@@ -249,6 +297,7 @@ export const SelectLocationMapScreen: React.FC = () => {
 
         <MersalButton
           title={isDropoff ? 'تأكيد موقع التسليم' : 'تأكيد موقع الاستلام'}
+          loading={searching}
           onPress={handleConfirm}
         />
       </AnimatedEntrance>

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { hashPassword, verifyPassword } from '../src/lib/password';
 import { normalizePhone } from '../src/lib/phone';
+import { lettersOnlyName } from '../src/lib/validation';
 import { canTransition, isTerminal } from '../src/services/orderStateMachine';
 
 describe('unit: phone normalization', () => {
@@ -40,4 +41,17 @@ describe('unit: order state machine', () => {
     expect(isTerminal('failed')).toBe(true);
     expect(isTerminal('in_transit')).toBe(false);
   });
+});
+
+describe('unit: letters-only name', () => {
+  it.each(['أحمد علي', 'مُحَمَّد', 'Ahmad Ali'])('accepts %s', (name) => {
+    expect(lettersOnlyName.safeParse(name).success).toBe(true);
+  });
+
+  it.each(['أحمد ١٢٣', 'Ahmad1', 'أحمد ،', 'أحمد ؟', 'أحمد ٪', 'أحمد_علي', 'علي-أحمد'])(
+    'rejects %s',
+    (name) => {
+      expect(lettersOnlyName.safeParse(name).success).toBe(false);
+    }
+  );
 });

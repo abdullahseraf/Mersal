@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { CourierStackParamList, CourierTabParamList } from '../types';
 import { ROUTES } from '../constants/routes';
+import { mersalApi } from '../services/api';
 import {
   CourierHomeScreen,
   CourierSubscriptionScreen,
@@ -29,18 +30,41 @@ import { MersalBottomNav, BottomNavTabConfig } from '../components';
 const Tab = createBottomTabNavigator<CourierTabParamList>();
 const Stack = createNativeStackNavigator<CourierStackParamList>();
 
-const COURIER_TAB_CONFIG: Record<string, BottomNavTabConfig> = {
-  [ROUTES.D3_HOME]: { icon: 'home-1', label: 'الرئيسية' },
-  [ROUTES.D4_ORDER_HISTORY]: { icon: 'document-clean', label: 'السجل' },
-  [ROUTES.D4_EARNINGS]: { icon: 'wallet', label: 'الأرباح' },
-  [ROUTES.S5_SETTINGS]: { icon: 'settings', label: 'الإعدادات' },
-};
-
 const CourierTabs: React.FC = () => {
+  const [hasActiveOrder, setHasActiveOrder] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    const check = () => {
+      mersalApi.orders
+        .list()
+        .then((res) => {
+          if (!active) return;
+          setHasActiveOrder(
+            res.orders.some((o) => ['accepted', 'picked_up', 'in_transit'].includes(o.status))
+          );
+        })
+        .catch(() => {});
+    };
+    check();
+    const id = setInterval(check, 20000);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, []);
+
+  const tabConfig: Record<string, BottomNavTabConfig> = {
+    [ROUTES.D3_HOME]: { icon: 'home-1', label: 'الرئيسية', badge: hasActiveOrder },
+    [ROUTES.D4_ORDER_HISTORY]: { icon: 'document-clean', label: 'السجل' },
+    [ROUTES.D4_EARNINGS]: { icon: 'wallet', label: 'الأرباح' },
+    [ROUTES.S5_SETTINGS]: { icon: 'settings', label: 'الإعدادات' },
+  };
+
   return (
     <Tab.Navigator
       screenOptions={{ headerShown: false }}
-      tabBar={(props) => <MersalBottomNav {...props} tabConfig={COURIER_TAB_CONFIG} />}
+      tabBar={(props) => <MersalBottomNav {...props} tabConfig={tabConfig} />}
     >
       <Tab.Screen name={ROUTES.D3_HOME} component={CourierHomeScreen} />
       <Tab.Screen name={ROUTES.D4_ORDER_HISTORY} component={CourierHistoryScreen} />

@@ -110,7 +110,7 @@ export const OtpScreen: React.FC<Props> = ({ route }) => {
 
         <AnimatedEntrance
           delay={220}
-          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
         >
           <TouchableOpacity
             disabled={seconds > 0}

@@ -23,7 +23,7 @@ export const DeliveryCodeCard: React.FC<DeliveryCodeCardProps> = ({
         <StatusBadge label={used ? 'تم الاستخدام' : 'نشط'} tone={used ? 'success' : 'info'} />
       </View>
       <View style={styles.codeRow}>
-        <MersalText variant="h1" color={colors.action.primary}>
+        <MersalText variant="h1" color={colors.action.primary} style={styles.codeText}>
           {code}
         </MersalText>
         {onCopyPress && !used && (
@@ -58,6 +58,10 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     paddingVertical: spacing.xs,
+  },
+  codeText: {
+    writingDirection: 'ltr',
+    textAlign: 'left',
   },
   copyBtn: {
     padding: spacing.sm,

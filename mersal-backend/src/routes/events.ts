@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import { haversineKm } from '../lib/geo';
 import {
   AuthenticatedRequest,
   requireApprovedCourier,
@@ -37,12 +38,46 @@ function redactForRole(order: OrderRecord, isCustomer: boolean) {
   return rest;
 }
 
-router.get('/available', requireApprovedCourier, (req: AuthenticatedRequest, res) => {
-  const heartbeat = initSse(res);
-  sendSse(res, 'connected', { ok: true });
+router.get('/available', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const courier = await courierRepository.syncSubscriptionExpiry(req.courier!);
+    if (courier.subscriptionState === 'expired') {
+      throw new HttpError(402, 'اشتراكك الشهري منتهٍ، جدّده لاستقبال الطلبات');
+    }
 
-  const onOrder = (payload: OrderRealtimeEvent) => {
-    if (payload.order.status === 'searching' && !payload.order.courierId) {
+    const heartbeat = initSse(res);
+    sendSse(res, 'connected', { ok: true });
+
+    const onOrder = async (payload: OrderRealtimeEvent) => {
+      if (payload.order.status !== 'searching' || payload.order.courierId) return;
+
+      const fresh = await courierRepository.findById(courier.id);
+      if (!fresh) {
+        res.end();
+        return;
+      }
+      const synced = await courierRepository.syncSubscriptionExpiry(fresh);
+      if (synced.subscriptionState === 'expired') {
+        sendSse(res, 'subscription:expired', { error: 'اشتراكك الشهري منتهٍ' });
+        res.end();
+        return;
+      }
+
+      if (
+        synced.latitude !== undefined &&
+        synced.longitude !== undefined &&
+        payload.order.pickupLatitude !== undefined &&
+        payload.order.pickupLongitude !== undefined &&
+        haversineKm(
+          synced.latitude,
+          synced.longitude,
+          payload.order.pickupLatitude,
+          payload.order.pickupLongitude
+        ) > synced.coverageRadiusKm
+      ) {
+        return;
+      }
+
       const {
         deliveryCode: _c,
         deliveryCodeAttempts: _a,
@@ -52,14 +87,22 @@ router.get('/available', requireApprovedCourier, (req: AuthenticatedRequest, res
         ...redacted
       } = payload.order;
       sendSse(res, payload.type, { order: redacted });
-    }
-  };
+    };
 
-  realtimeBus.on('order', onOrder);
-  req.on('close', () => {
-    clearInterval(heartbeat);
-    realtimeBus.off('order', onOrder);
-  });
+    const listener = (payload: OrderRealtimeEvent) => {
+      void onOrder(payload).catch(() => {
+        // Ignore transient per-event errors; connection remains open until closed.
+      });
+    };
+
+    realtimeBus.on('order', listener);
+    req.on('close', () => {
+      clearInterval(heartbeat);
+      realtimeBus.off('order', listener);
+    });
+  } catch (err) {
+    next(err);
+  }
 });
 
 router.get('/orders/:id', async (req: AuthenticatedRequest, res, next) => {

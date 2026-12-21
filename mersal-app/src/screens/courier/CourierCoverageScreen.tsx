@@ -17,6 +17,7 @@ import {
 import { errorMessage, mersalApi } from '../../services/api';
 import { colors, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
+import { getMockCourierCoords } from '../../services/devLocation';
 
 const RADII: { label: string; km: number }[] = [
   { label: '3 كم', km: 3 },
@@ -53,10 +54,15 @@ export const CourierCoverageScreen: React.FC = () => {
     try {
       await mersalApi.courier.coverage(selected.km);
       try {
-        const perm = await Location.getForegroundPermissionsAsync();
-        if (perm.granted) {
-          const pos = await Location.getCurrentPositionAsync({});
-          await mersalApi.courier.updateLocation(pos.coords.latitude, pos.coords.longitude);
+        const mock = getMockCourierCoords();
+        if (mock) {
+          await mersalApi.courier.updateLocation(mock.latitude, mock.longitude);
+        } else {
+          const perm = await Location.getForegroundPermissionsAsync();
+          if (perm.granted) {
+            const pos = await Location.getCurrentPositionAsync({});
+            await mersalApi.courier.updateLocation(pos.coords.latitude, pos.coords.longitude);
+          }
         }
       } catch {
         // Ignore if GPS unavailable

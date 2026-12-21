@@ -15,6 +15,7 @@ import {
   AnimatedEntrance,
   AppHeader,
   Avatar,
+  CodeInput,
   MersalButton,
   MersalInput,
   MersalPhoneInput,
@@ -22,9 +23,9 @@ import {
   ScreenContainer,
 } from '../../components';
 import { useApp } from '../../hooks';
-import { colors, spacing } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
-import { errorMessage } from '../../services/api';
+import { errorMessage, mersalApi } from '../../services/api';
 import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
 
 /**
@@ -33,17 +34,70 @@ import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation'
 export const EditProfileScreen: React.FC = () => {
   const navigation = useNavigation();
   const insets = useSafeAreaInsets();
-  const { user, updateProfile } = useApp();
+  const { user, signIn, updateProfile } = useApp();
 
   const [name, setName] = useState(user?.name ?? '');
   const [avatarUrl, setAvatarUrl] = useState<string | undefined>(user?.avatarUrl);
   const [saving, setSaving] = useState(false);
 
-  // The phone number is the login identity: changing it requires re-verification (not available yet).
+  const [changingPhone, setChangingPhone] = useState(false);
+  const [newPhone, setNewPhone] = useState('');
+  const [phoneOtpSent, setPhoneOtpSent] = useState(false);
+  const [phoneOtpCode, setPhoneOtpCode] = useState('');
+  const [phoneBusy, setPhoneBusy] = useState(false);
+  const [phoneError, setPhoneError] = useState<string | undefined>();
+
   const phone = user?.phone?.replace('+963', '').trim() ?? '';
   const nameChanged = name.trim() !== (user?.name ?? '');
   const avatarChanged = avatarUrl !== user?.avatarUrl;
   const canSave = isValidLettersOnlyName(name) && (nameChanged || avatarChanged);
+
+  const handleSendPhoneOtp = async () => {
+    const clean = newPhone.replace(/\D/g, '');
+    if (clean.length < 9) {
+      setPhoneError('أدخل رقم جوال صحيحاً مكوّناً من 9 أرقام على الأقل');
+      return;
+    }
+    setPhoneError(undefined);
+    setPhoneBusy(true);
+    try {
+      await mersalApi.users.sendPhoneChangeOtp(clean);
+      setPhoneOtpSent(true);
+      haptics.light();
+    } catch (err) {
+      setPhoneError(errorMessage(err));
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
+
+  const handleVerifyPhoneOtp = async () => {
+    if (phoneOtpCode.length !== 6) {
+      setPhoneError('يرجى إدخال رمز التحقق المكوّن من 6 أرقام');
+      return;
+    }
+    setPhoneError(undefined);
+    setPhoneBusy(true);
+    try {
+      const { user: updated } = await mersalApi.users.verifyPhoneChangeOtp(
+        newPhone.replace(/\D/g, ''),
+        phoneOtpCode
+      );
+      const { loadToken } = await import('../../services/session');
+      const token = await loadToken();
+      if (token) await signIn(token, updated);
+      setChangingPhone(false);
+      setPhoneOtpSent(false);
+      setNewPhone('');
+      setPhoneOtpCode('');
+      haptics.success();
+      Alert.alert('تم التحديث', 'تم تغيير رقم الجوال بنجاح');
+    } catch (err) {
+      setPhoneError(errorMessage(err));
+    } finally {
+      setPhoneBusy(false);
+    }
+  };
 
   const pickAvatar = async () => {
     try {
@@ -128,8 +182,61 @@ export const EditProfileScreen: React.FC = () => {
               value={phone}
               onChangeText={() => {}}
               editable={false}
-              helperText="لا يمكن تغيير رقم الجوال حالياً"
+              helperText="لتغيير رقم الجوال يجب تأكيده عبر رمز SMS"
             />
+          </AnimatedEntrance>
+
+          <AnimatedEntrance delay={160}>
+            {!changingPhone ? (
+              <MersalButton
+                title="تغيير رقم الجوال"
+                variant="outline"
+                onPress={() => {
+                  setPhoneError(undefined);
+                  setChangingPhone(true);
+                }}
+              />
+            ) : (
+              <View style={styles.phoneChangeCard}>
+                <MersalText variant="h3">تغيير رقم الجوال</MersalText>
+                <MersalPhoneInput
+                  value={newPhone}
+                  onChangeText={(t) => {
+                    setNewPhone(t);
+                    if (phoneError) setPhoneError(undefined);
+                  }}
+                  editable={!phoneOtpSent}
+                  error={!phoneOtpSent ? phoneError : undefined}
+                />
+                {phoneOtpSent && (
+                  <CodeInput
+                    value={phoneOtpCode}
+                    onChangeText={(t) => {
+                      setPhoneOtpCode(t);
+                      if (phoneError) setPhoneError(undefined);
+                    }}
+                    length={6}
+                    error={phoneError}
+                  />
+                )}
+                <MersalButton
+                  title={phoneOtpSent ? 'تأكيد وتغيير الرقم' : 'إرسال رمز التحقق'}
+                  loading={phoneBusy}
+                  onPress={phoneOtpSent ? handleVerifyPhoneOtp : handleSendPhoneOtp}
+                />
+                <MersalButton
+                  title="إلغاء"
+                  variant="outline"
+                  onPress={() => {
+                    setChangingPhone(false);
+                    setPhoneOtpSent(false);
+                    setNewPhone('');
+                    setPhoneOtpCode('');
+                    setPhoneError(undefined);
+                  }}
+                />
+              </View>
+            )}
           </AnimatedEntrance>
         </ScrollView>
 
@@ -161,6 +268,14 @@ const styles = StyleSheet.create({
   avatarBtn: {
     alignItems: 'center',
     gap: spacing.xs,
+  },
+  phoneChangeCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
   },
   footer: {
     paddingTop: spacing.sm,

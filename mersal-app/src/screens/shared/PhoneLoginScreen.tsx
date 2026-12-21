@@ -83,7 +83,7 @@ export const PhoneLoginScreen: React.FC<Props> = ({ navigation }) => {
 
         <AnimatedEntrance
           delay={180}
-          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.xl) }]}
+          style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
         >
 
           <TouchableOpacity

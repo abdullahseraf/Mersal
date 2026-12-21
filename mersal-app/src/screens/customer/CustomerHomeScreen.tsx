@@ -1,8 +1,8 @@
-import React from 'react';
+import React, { useCallback, useState } from 'react';
 import { ScrollView, View, TouchableOpacity, StyleSheet } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Path, Circle } from 'react-native-svg';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
@@ -14,15 +14,10 @@ import {
   StatusBadge,
 } from '../../components';
 import { useApp, useOrders } from '../../hooks';
+import { mersalApi } from '../../services/api';
 import { CustomerStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, shadows, spacing } from '../../theme';
-
-const FAVORITE_COURIERS = [
-  { id: 'c1', name: 'أحمد', rating: '4.9', trips: '128 توصيلة' },
-  { id: 'c2', name: 'محمد', rating: '4.8', trips: '96 توصيلة' },
-  { id: 'c3', name: 'رامي', rating: '4.7', trips: '74 توصيلة' },
-];
 
 /**
  * C1.1 الرئيسية (العميل) — Exact Figma layout
@@ -31,6 +26,16 @@ export const CustomerHomeScreen: React.FC = () => {
   const { user } = useApp();
   const { activeOrder, favoriteCouriers } = useOrders();
   const navigation = useNavigation<NativeStackNavigationProp<CustomerStackParamList>>();
+  const [hasUnread, setHasUnread] = useState(false);
+
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.notifications
+        .list()
+        .then((res) => setHasUnread(res.notifications.some((n) => n.unread)))
+        .catch(() => {});
+    }, [])
+  );
 
   return (
     <ScreenContainer edges={['top']}>
@@ -38,7 +43,7 @@ export const CustomerHomeScreen: React.FC = () => {
         type="home"
         subtitle="صباح الخير،"
         title={user?.name ?? ''}
-        hasUnreadNotifications
+        hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
       />
 

@@ -50,6 +50,18 @@ export const userRepository = {
     return toUserRecord(updated);
   },
 
+  async updatePhone(id: string, phone: string): Promise<UserRecord> {
+    const existing = await prisma.user.findUnique({ where: { phone } });
+    if (existing && existing.id !== id) {
+      throw new HttpError(409, 'رقم الهاتف مستخدم في حساب آخر');
+    }
+    const updated = await prisma.user.update({
+      where: { id },
+      data: { phone },
+    });
+    return toUserRecord(updated);
+  },
+
   async listAll(): Promise<UserRecord[]> {
     const users = await prisma.user.findMany({ orderBy: { createdAt: 'desc' } });
     return users.map(toUserRecord);

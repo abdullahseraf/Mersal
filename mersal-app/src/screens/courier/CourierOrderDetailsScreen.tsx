@@ -18,6 +18,7 @@ import { errorMessage, mersalApi, ServerOrder } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, spacing } from '../../theme';
+import { useFooterPadding } from '../../hooks';
 import { haptics } from '../../utils/haptics';
 
 type Props = NativeStackScreenProps<CourierStackParamList, typeof ROUTES.D4_ORDER_DETAILS>;
@@ -42,6 +43,7 @@ const SIZE_LABEL: Record<string, string> = {
  * D4.1 ب · تفاصيل الطلب (المندوب)
  */
 export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }) => {
+  const footerPadding = useFooterPadding();
   const { orderId } = route.params;
   const [order, setOrder] = useState<ServerOrder | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,7 +92,7 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
 
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[styles.scrollContent, { paddingBottom: footerPadding }]}
       >
         {loading && !order ? (
           <MersalText variant="bodyMedium" color={colors.text.secondary} align="center">
@@ -109,58 +111,66 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
               <RouteSummary pickup={order.pickupAddress} dropoff={order.dropoffAddress} />
             </AnimatedEntrance>
 
-            {Platform.OS !== 'web' && (
-              <AnimatedEntrance delay={80}>
-                <View style={styles.mapBox}>
-                  <MapView
-                    style={StyleSheet.absoluteFill}
-                    initialRegion={{
-                      latitude:
-                        ((order.pickupLatitude ?? 33.5045) + (order.dropoffLatitude ?? 33.5168)) / 2,
-                      longitude:
-                        ((order.pickupLongitude ?? 36.256) + (order.dropoffLongitude ?? 36.298)) / 2,
-                      latitudeDelta: 0.045,
-                      longitudeDelta: 0.045,
-                    }}
-                    userInterfaceStyle="dark"
-                  >
-                    <Polyline
-                      coordinates={[
-                        {
-                          latitude: order.pickupLatitude ?? 33.5045,
-                          longitude: order.pickupLongitude ?? 36.256,
-                        },
-                        {
-                          latitude: order.dropoffLatitude ?? 33.5168,
-                          longitude: order.dropoffLongitude ?? 36.298,
-                        },
-                      ]}
-                      strokeColor={colors.action.primary}
-                      strokeWidth={3}
-                      lineDashPattern={[6, 5]}
-                    />
-                    <Marker
-                      coordinate={{
-                        latitude: order.pickupLatitude ?? 33.5045,
-                        longitude: order.pickupLongitude ?? 36.256,
+            {Platform.OS !== 'web' &&
+              order.pickupLatitude !== undefined &&
+              order.pickupLongitude !== undefined &&
+              order.dropoffLatitude !== undefined &&
+              order.dropoffLongitude !== undefined && (
+                <AnimatedEntrance delay={80}>
+                  <View style={styles.mapBox}>
+                    <MapView
+                      style={StyleSheet.absoluteFill}
+                      initialRegion={{
+                        latitude: (order.pickupLatitude + order.dropoffLatitude) / 2,
+                        longitude: (order.pickupLongitude + order.dropoffLongitude) / 2,
+                        latitudeDelta: Math.max(
+                          0.03,
+                          Math.abs(order.pickupLatitude - order.dropoffLatitude) * 1.8
+                        ),
+                        longitudeDelta: Math.max(
+                          0.03,
+                          Math.abs(order.pickupLongitude - order.dropoffLongitude) * 1.8
+                        ),
                       }}
-                      title={`الاستلام: ${order.pickupAddress}`}
+                      userInterfaceStyle="dark"
                     >
-                      <MapMarker type="pickup" />
-                    </Marker>
-                    <Marker
-                      coordinate={{
-                        latitude: order.dropoffLatitude ?? 33.5168,
-                        longitude: order.dropoffLongitude ?? 36.298,
-                      }}
-                      title={`التسليم: ${order.dropoffAddress}`}
-                    >
-                      <MapMarker type="dropoff" />
-                    </Marker>
-                  </MapView>
-                </View>
-              </AnimatedEntrance>
-            )}
+                      <Polyline
+                        coordinates={[
+                          {
+                            latitude: order.pickupLatitude,
+                            longitude: order.pickupLongitude,
+                          },
+                          {
+                            latitude: order.dropoffLatitude,
+                            longitude: order.dropoffLongitude,
+                          },
+                        ]}
+                        strokeColor={colors.action.primary}
+                        strokeWidth={3}
+                        lineDashPattern={[6, 5]}
+                      />
+                      <Marker
+                        coordinate={{
+                          latitude: order.pickupLatitude,
+                          longitude: order.pickupLongitude,
+                        }}
+                        title={`الاستلام: ${order.pickupAddress}`}
+                      >
+                        <MapMarker type="pickup" />
+                      </Marker>
+                      <Marker
+                        coordinate={{
+                          latitude: order.dropoffLatitude,
+                          longitude: order.dropoffLongitude,
+                        }}
+                        title={`التسليم: ${order.dropoffAddress}`}
+                      >
+                        <MapMarker type="dropoff" />
+                      </Marker>
+                    </MapView>
+                  </View>
+                </AnimatedEntrance>
+              )}
 
             <AnimatedEntrance delay={100}>
               <View style={styles.infoCard}>
