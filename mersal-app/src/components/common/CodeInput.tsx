@@ -1,5 +1,5 @@
 import React, { useRef } from 'react';
-import { View, TextInput, Pressable, StyleSheet } from 'react-native';
+import { View, TextInput, Pressable, StyleSheet, Platform } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 import { MersalText } from './MersalText';
 
@@ -20,7 +20,7 @@ export const CodeInput: React.FC<CodeInputProps> = ({
   const digits = value.slice(0, length).split('');
 
   return (
-    <View style={styles.wrapper}>
+    <View style={styles.wrapper} {...(Platform.OS === 'web' ? ({ dir: 'ltr' } as object) : {})}>
       <Pressable onPress={() => inputRef.current?.focus()} style={styles.row}>
         {Array.from({ length }).map((_, idx) => {
           const char = digits[idx] ?? '';
@@ -65,7 +65,7 @@ const styles = StyleSheet.create({
   },
   row: {
     flexDirection: 'row',
-    direction: 'ltr',
+    ...Platform.select({ web: {}, default: { direction: 'ltr' as const } }),
     justifyContent: 'center',
     gap: spacing.sm,
   },
