@@ -247,8 +247,8 @@ export const CourierHomeScreen: React.FC = () => {
                     longitudeDelta: 0.045,
                   }}
                   userInterfaceStyle="dark"
-                  scrollEnabled={false}
-                  zoomEnabled={false}
+                  scrollEnabled={Boolean(activeAssigned)}
+                  zoomEnabled={Boolean(activeAssigned)}
                   rotateEnabled={false}
                   pitchEnabled={false}
                 >
@@ -320,7 +320,7 @@ export const CourierHomeScreen: React.FC = () => {
                     onPress={() => navigation.navigate(ROUTES.D5_VEHICLE_INFO)}
                     style={styles.quickPill}
                   >
-                    <MersalIcon name="settings" size={14} color={colors.text.secondary} />
+                    <MersalIcon name="navigation" size={14} color={colors.text.secondary} />
                     <MersalText variant="caption" color={colors.text.primary}>
                       مركبتي
                     </MersalText>
@@ -382,6 +382,20 @@ export const CourierHomeScreen: React.FC = () => {
         )}
 
         {/* Available Orders */}
+        {isOnline && !activeAssigned && available.length === 0 && (
+          <AnimatedEntrance delay={140}>
+            <View style={styles.emptyWaitingCard}>
+              <MersalIcon name="navigation" size={22} color={colors.action.primary} />
+              <MersalText variant="bodyMedium" align="center">
+                أنت متصل الآن — لا توجد طلبات قريبة حالياً
+              </MersalText>
+              <MersalText variant="caption" color={colors.text.secondary} align="center">
+                ستصلك الطلبات الجديدة فوراً بمجرد توفرها ضمن نطاق استقبالك.
+              </MersalText>
+            </View>
+          </AnimatedEntrance>
+        )}
+
         {isOnline && available.length > 0 && (
           <AnimatedEntrance delay={140} style={styles.recentSection}>
             <View style={styles.sectionHead}>
@@ -590,6 +604,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.background.surface,
     borderRadius: radius.lg,
     padding: spacing.lg,
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  emptyWaitingCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
     gap: spacing.xs,
     borderWidth: 1,
     borderColor: colors.border.subtle,

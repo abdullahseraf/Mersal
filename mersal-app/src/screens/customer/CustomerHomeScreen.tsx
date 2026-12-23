@@ -37,11 +37,15 @@ export const CustomerHomeScreen: React.FC = () => {
     }, [])
   );
 
+  const hour = new Date().getHours();
+  const greeting = hour >= 5 && hour < 12 ? 'صباح الخير،' : 'مساء الخير،';
+  const favorites = favoriteCouriers.filter((c) => c.isFavorite !== false);
+
   return (
     <ScreenContainer edges={['top']}>
       <AppHeader
         type="home"
-        subtitle="صباح الخير،"
+        subtitle={greeting}
         title={user?.name ?? ''}
         hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
@@ -112,7 +116,14 @@ export const CustomerHomeScreen: React.FC = () => {
           <AnimatedEntrance delay={110}>
             <TouchableOpacity
               activeOpacity={0.85}
-              onPress={() => navigation.navigate(ROUTES.C3_TRACK_ORDER, { orderId: activeOrder.id })}
+              onPress={() =>
+                navigation.navigate(
+                  activeOrder.status === 'searching'
+                    ? ROUTES.C3_SEARCHING_COURIER
+                    : ROUTES.C3_TRACK_ORDER,
+                  { orderId: activeOrder.id }
+                )
+              }
             >
               <LinearGradient
                 colors={colors.gradients.primaryCard}
@@ -120,7 +131,10 @@ export const CustomerHomeScreen: React.FC = () => {
                 end={{ x: 1, y: 1 }}
                 style={[styles.activeCard, shadows.card]}
               >
-                <StatusBadge label="جاري التوصيل" tone="info" />
+                <StatusBadge
+                  label={activeOrder.status === 'searching' ? 'نبحث عن مندوب' : 'جاري التوصيل'}
+                  tone={activeOrder.status === 'searching' ? 'warning' : 'info'}
+                />
                 <View style={styles.activeBottom}>
                   <MersalText variant="h3">
                     {activeOrder.pickupAddress.split('،')[0]} ← {activeOrder.dropoffAddress.split('،')[0]}
@@ -128,7 +142,9 @@ export const CustomerHomeScreen: React.FC = () => {
                   <MersalIcon name="chevron-small-left" size={20} color={colors.text.secondary} />
                 </View>
                 <MersalText variant="caption" color={colors.text.secondary}>
-                  {activeOrder.etaMinutes ?? 8} د · {activeOrder.priceSyp.toLocaleString('en-US')} ل.س
+                  {activeOrder.status === 'searching'
+                    ? `بانتظار قبول مندوب · ${activeOrder.priceSyp.toLocaleString('en-US')} ل.س`
+                    : `${activeOrder.etaMinutes ?? 8} د · ${activeOrder.priceSyp.toLocaleString('en-US')} ل.س`}
                 </MersalText>
               </LinearGradient>
             </TouchableOpacity>
@@ -142,24 +158,32 @@ export const CustomerHomeScreen: React.FC = () => {
               <View style={styles.accentBar} />
               <MersalText variant="h3">مندوبوك المفضلون</MersalText>
             </View>
-            <TouchableOpacity
-              onPress={() => navigation.navigate(ROUTES.C1_FAVORITE_COURIERS)}
-              activeOpacity={0.75}
-            >
-              <MersalText variant="bodyMedium" color={colors.action.primary}>
-                عرض الكل
-              </MersalText>
-            </TouchableOpacity>
+            {favorites.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => navigation.navigate(ROUTES.C1_FAVORITE_COURIERS)}
+                activeOpacity={0.75}
+              >
+                <MersalText variant="bodyMedium" color={colors.action.primary}>
+                  عرض الكل
+                </MersalText>
+              </TouchableOpacity>
+            ) : null}
           </View>
 
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.favRow}
-          >
-            {favoriteCouriers
-              .filter((c) => c.isFavorite !== false)
-              .map((c) => (
+          {favorites.length === 0 ? (
+            <View style={styles.emptyFavCard}>
+              <MersalIcon name="heart" size={20} color={colors.text.secondary} />
+              <MersalText variant="caption" color={colors.text.secondary} align="center">
+                بعد إتمام أول توصيلة يمكنك حفظ المندوبين المفضلين هنا للوصول السريع.
+              </MersalText>
+            </View>
+          ) : (
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={styles.favRow}
+            >
+              {favorites.map((c) => (
                 <TouchableOpacity
                   key={c.id}
                   activeOpacity={0.85}
@@ -180,7 +204,8 @@ export const CustomerHomeScreen: React.FC = () => {
                   </View>
                 </TouchableOpacity>
               ))}
-          </ScrollView>
+            </ScrollView>
+          )}
         </AnimatedEntrance>
       </ScrollView>
     </ScreenContainer>
@@ -314,5 +339,15 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: 4,
+  },
+  emptyFavCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
   },
 });

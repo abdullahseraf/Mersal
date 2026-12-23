@@ -23,7 +23,7 @@ type Props = NativeStackScreenProps<AuthStackParamList, typeof ROUTES.S2_OTP>;
 /**
  * S2.2 رمز التحقق (OTP) — Exact Figma layout
  */
-export const OtpScreen: React.FC<Props> = ({ route }) => {
+export const OtpScreen: React.FC<Props> = ({ navigation, route }) => {
   const insets = useSafeAreaInsets();
   const { phone, name, avatarUrl, mode = 'auto' } = route.params;
   const { signIn } = useApp();
@@ -101,10 +101,22 @@ export const OtpScreen: React.FC<Props> = ({ route }) => {
             />
           </AnimatedEntrance>
 
-          <AnimatedEntrance delay={170}>
+          <AnimatedEntrance delay={170} style={styles.phoneInfo}>
             <MersalText variant="bodyMedium" color={colors.text.secondary}>
-              أدخل الرمز المرسل إلى رقم جوالك
+              أدخل الرمز المرسل إلى الرقم{' '}
+              <MersalText variant="bodyMedium" color={colors.text.primary} style={styles.phoneLtr}>
+                {phone.startsWith('+') ? phone : `+963 ${phone.replace(/^0/, '')}`}
+              </MersalText>
             </MersalText>
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() => navigation.goBack()}
+              style={styles.changePhoneBtn}
+            >
+              <MersalText variant="caption" color={colors.action.primary}>
+                تغيير الرقم
+              </MersalText>
+            </TouchableOpacity>
           </AnimatedEntrance>
         </View>
 
@@ -161,5 +173,15 @@ const styles = StyleSheet.create({
   resendWrap: {
     paddingVertical: spacing.xs,
     alignItems: 'center',
+  },
+  phoneInfo: {
+    gap: spacing.xs,
+    alignItems: 'flex-start',
+  },
+  phoneLtr: {
+    writingDirection: 'ltr',
+  },
+  changePhoneBtn: {
+    paddingVertical: 4,
   },
 });

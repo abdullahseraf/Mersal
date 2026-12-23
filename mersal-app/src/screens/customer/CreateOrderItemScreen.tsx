@@ -25,7 +25,7 @@ type Props = NativeStackScreenProps<CustomerStackParamList, typeof ROUTES.C2_ITE
 
 const ITEM_TYPES: { title: string; icon: MersalIconName }[] = [
   { title: 'مستندات', icon: 'document-clean' },
-  { title: 'مشتريات', icon: 'package' },
+  { title: 'مشتريات', icon: 'wallet' },
   { title: 'طرد', icon: 'package' },
   { title: 'طعام', icon: 'clock' },
   { title: 'أخرى', icon: 'plus' },
@@ -42,7 +42,7 @@ const SIZES: { id: PackageSize; title: string; subtitle: string }[] = [
  */
 export const CreateOrderItemScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const { draft, updateDraft, fragileFeeSyp } = useOrders();
+  const { draft, updateDraft, sizeFaresSyp, fragileFeeSyp } = useOrders();
 
   return (
     <ScreenContainer edges={['top']}>
@@ -82,6 +82,7 @@ export const CreateOrderItemScreen: React.FC<Props> = ({ navigation }) => {
                 size={s.id}
                 title={s.title}
                 subtitle={s.subtitle}
+                priceLabel={`${sizeFaresSyp[s.id].toLocaleString('en-US')} ل.س`}
                 selected={draft.itemSize === s.id}
                 onPress={() => updateDraft({ itemSize: s.id })}
               />

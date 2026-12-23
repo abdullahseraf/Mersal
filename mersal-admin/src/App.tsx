@@ -1218,7 +1218,13 @@ export const App: React.FC = () => {
                               <button
                                 className="btn-outline btn-success"
                                 disabled={busy !== null}
-                                onClick={() =>
+                                onClick={() => {
+                                  if (
+                                    cmp.status !== 'resolved' &&
+                                    !window.confirm('هل أنت متأكد من إغلاق هذه الشكوى ووضعها كمُعالَجة؟')
+                                  ) {
+                                    return;
+                                  }
                                   runAction(
                                     `cmp-${cmp.id}`,
                                     () =>
@@ -1230,8 +1236,8 @@ export const App: React.FC = () => {
                                     cmp.status === 'resolved'
                                       ? 'تمت إعادة فتح الشكوى'
                                       : 'تم إغلاق الشكوى'
-                                  )
-                                }
+                                  );
+                                }}
                               >
                                 {cmp.status === 'resolved' ? 'إعادة فتح' : 'تمت المعالجة'}
                               </button>
@@ -1328,7 +1334,13 @@ export const App: React.FC = () => {
       {/* Modal: Courier Document Review & Management */}
       {selectedCourier && (
         <div className="modal-backdrop" onClick={() => setSelectedCourier(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`مراجعة ملف المندوب: ${selectedCourier.name}`}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div>
                 <h3>مراجعة ملف المندوب: {selectedCourier.name}</h3>
@@ -1336,7 +1348,7 @@ export const App: React.FC = () => {
                   {selectedCourier.id}
                 </span>
               </div>
-              <button className="btn-outline" onClick={() => setSelectedCourier(null)}>
+              <button className="btn-outline" aria-label="إغلاق" onClick={() => setSelectedCourier(null)}>
                 <X size={16} />
               </button>
             </div>
@@ -1422,7 +1434,10 @@ export const App: React.FC = () => {
               <button
                 className="btn-outline btn-danger"
                 disabled={busy !== null}
-                onClick={() =>
+                onClick={() => {
+                  if (!window.confirm(`هل أنت متأكد من رفض طلب المندوب "${selectedCourier.name}"؟`)) {
+                    return;
+                  }
                   runAction(
                     `modal-c-${selectedCourier.id}`,
                     () =>
@@ -1433,8 +1448,8 @@ export const App: React.FC = () => {
                           : {}),
                       }),
                     'تم رفض الطلب وإشعار المندوب'
-                  )
-                }
+                  );
+                }}
               >
                 رفض الطلب
               </button>
@@ -1472,7 +1487,13 @@ export const App: React.FC = () => {
       {/* Modal: Order Full Details & Manual Courier Assignment */}
       {selectedOrder && (
         <div className="modal-backdrop" onClick={() => setSelectedOrder(null)}>
-          <div className="modal-card" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`تفاصيل الطلب #${selectedOrder.id}`}
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="modal-header">
               <div>
                 <h3>تفاصيل الطلب #{selectedOrder.id}</h3>
@@ -1480,7 +1501,7 @@ export const App: React.FC = () => {
                   {formatDate(selectedOrder.createdAt)}
                 </span>
               </div>
-              <button className="btn-outline" onClick={() => setSelectedOrder(null)}>
+              <button className="btn-outline" aria-label="إغلاق" onClick={() => setSelectedOrder(null)}>
                 <X size={16} />
               </button>
             </div>

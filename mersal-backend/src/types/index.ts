@@ -115,14 +115,3 @@ export interface OtpRecord {
   windowStart: number;
   sendCount: number;
 }
-
-export interface DatabaseSchema {
-  users: UserRecord[];
-  couriers: CourierProfileRecord[];
-  addresses: AddressRecord[];
-  orders: OrderRecord[];
-  notifications: NotificationRecord[];
-  complaints: ComplaintRecord[];
-  favoritesByUser: Record<string, string[]>;
-  otps: OtpRecord[];
-}

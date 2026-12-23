@@ -3,7 +3,6 @@ import fs from 'fs';
 import path from 'path';
 import { z } from 'zod';
 import { connectDatabase, disconnectDatabase, prisma } from '../src/db/prisma';
-import { env } from '../src/config/env';
 
 const overwrite = process.argv.includes('--overwrite');
 
@@ -130,14 +129,15 @@ function emptyStats(): EntityStats {
 }
 
 async function migrate() {
-  const sourcePath = path.join(env.dataDir, 'db.json');
+  const dataDir = process.env.DATA_DIR ?? path.join(process.cwd(), 'data');
+  const sourcePath = path.join(dataDir, 'db.json');
   if (!fs.existsSync(sourcePath)) {
     throw new Error(`Source JSON database not found at ${sourcePath}`);
   }
 
   // 1. Create a timestamped backup before touching PostgreSQL; never modify db.json.
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = path.join(env.dataDir, `db.backup.${stamp}.json`);
+  const backupPath = path.join(dataDir, `db.backup.${stamp}.json`);
   fs.copyFileSync(sourcePath, backupPath);
   console.log(`Backup created: ${backupPath}`);
 

@@ -27,3 +27,4 @@ const MapView = forwardRef(({ style, children }: any, ref) => {
 export default MapView;
 export const Marker = (_: any) => null;
 export const Polyline = (_: any) => null;
+export const Circle = (_: any) => null;

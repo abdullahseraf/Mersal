@@ -9,6 +9,7 @@ export interface SizeCardProps {
   size: PackageSize;
   title: string;
   subtitle: string;
+  priceLabel?: string;
   selected?: boolean;
   onPress?: () => void;
 }
@@ -17,6 +18,7 @@ export const SizeCard: React.FC<SizeCardProps> = ({
   size,
   title,
   subtitle,
+  priceLabel,
   selected = false,
   onPress,
 }) => {
@@ -41,7 +43,18 @@ export const SizeCard: React.FC<SizeCardProps> = ({
           {subtitle}
         </MersalText>
       </View>
-      {selected && <MersalIcon name="check-circle" size={20} color={colors.action.primary} />}
+      <View style={styles.endCol}>
+        {priceLabel ? (
+          <MersalText
+            variant="caption"
+            color={selected ? colors.action.primary : colors.text.primary}
+            style={styles.priceText}
+          >
+            {priceLabel}
+          </MersalText>
+        ) : null}
+        {selected && <MersalIcon name="check-circle" size={20} color={colors.action.primary} />}
+      </View>
     </TouchableOpacity>
   );
 };
@@ -72,5 +85,13 @@ const styles = StyleSheet.create({
   textWrap: {
     flex: 1,
     gap: 2,
+  },
+  endCol: {
+    alignItems: 'flex-end',
+    justifyContent: 'center',
+    gap: 4,
+  },
+  priceText: {
+    fontWeight: '700',
   },
 });

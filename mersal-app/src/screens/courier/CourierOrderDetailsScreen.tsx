@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { Platform, ScrollView, View, StyleSheet } from 'react-native';
+import { Linking, Platform, ScrollView, TouchableOpacity, View, StyleSheet } from 'react-native';
 import MapView, { Marker, Polyline } from '../../components/map/maps';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useFocusEffect } from '@react-navigation/native';
@@ -8,6 +8,7 @@ import {
   AppHeader,
   MapMarker,
   MersalButton,
+  MersalIcon,
   MersalText,
   PriceSummaryCard,
   RouteSummary,
@@ -169,6 +170,19 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
                       </Marker>
                     </MapView>
                   </View>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    style={styles.navExternalBtn}
+                    onPress={() => {
+                      const url = `https://www.google.com/maps/dir/?api=1&origin=${order.pickupLatitude},${order.pickupLongitude}&destination=${order.dropoffLatitude},${order.dropoffLongitude}&travelmode=driving`;
+                      Linking.openURL(url).catch(() => {});
+                    }}
+                  >
+                    <MersalIcon name="navigation" size={16} color={colors.action.primary} />
+                    <MersalText variant="caption" color={colors.action.primary}>
+                      فتح المسار في خرائط Google
+                    </MersalText>
+                  </TouchableOpacity>
                 </AnimatedEntrance>
               )}
 
@@ -178,9 +192,19 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
                   <MersalText variant="bodyMedium" color={colors.text.secondary}>
                     المستلم
                   </MersalText>
-                  <MersalText variant="bodyMedium">
-                    {order.recipientName} ({order.recipientPhone})
-                  </MersalText>
+                  <TouchableOpacity
+                    activeOpacity={0.75}
+                    onPress={() => {
+                      const digits = order.recipientPhone.replace(/\s+/g, '');
+                      if (digits) Linking.openURL(`tel:${digits}`).catch(() => {});
+                    }}
+                    style={styles.callInlineBtn}
+                  >
+                    <MersalIcon name="phone-call" size={15} color={colors.action.primary} />
+                    <MersalText variant="bodyMedium" color={colors.action.primary}>
+                      {order.recipientName} ({order.recipientPhone})
+                    </MersalText>
+                  </TouchableOpacity>
                 </View>
                 <View style={styles.row}>
                   <MersalText variant="bodyMedium" color={colors.text.secondary}>
@@ -246,8 +270,9 @@ export const CourierOrderDetailsScreen: React.FC<Props> = ({ navigation, route }
               <MersalButton
                 title="تعذّر التسليم"
                 variant="outline"
-                loading={busy}
-                onPress={() => advanceStatus('failed')}
+                onPress={() =>
+                  navigation.navigate(ROUTES.D3_DELIVERY_FAILED, { orderId: order.id })
+                }
               />
             )}
           </>
@@ -297,5 +322,23 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     borderWidth: 1,
     borderColor: colors.border.subtle,
+  },
+  navExternalBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: spacing.xs,
+    marginTop: spacing.xs,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.md,
+    backgroundColor: colors.background.surface,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  callInlineBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    flexShrink: 1,
   },
 });

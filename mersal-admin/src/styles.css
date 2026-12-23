@@ -61,21 +61,6 @@ select {
   gap: 12px;
 }
 
-.brand-badge {
-  width: 44px;
-  height: 44px;
-  border-radius: 14px;
-  background: rgba(198, 246, 59, 0.14);
-  border: 1px solid var(--lime);
-  color: var(--lime);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-family: 'Almarai', sans-serif;
-  font-weight: 800;
-  font-size: 20px;
-}
-
 .field {
   display: flex;
   flex-direction: column;

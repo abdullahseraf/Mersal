@@ -56,6 +56,7 @@ interface OrderContextValue {
   reportOrder: (id: string, issueType: string, details?: string) => Promise<void>;
   favoriteCouriers: CourierSummary[];
   toggleFavoriteCourier: (courierId: string) => Promise<void>;
+  sizeFaresSyp: Record<PackageSize, number>;
   fragileFeeSyp: number;
   computePrice: () => { baseFare: number; fragileFee: number; total: number };
 }
@@ -346,6 +347,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reportOrder,
       favoriteCouriers,
       toggleFavoriteCourier,
+      sizeFaresSyp: fares.sizes,
       fragileFeeSyp: fares.fragile,
       computePrice,
     }),
@@ -369,6 +371,7 @@ export const OrderProvider: React.FC<{ children: React.ReactNode }> = ({ childre
       reportOrder,
       favoriteCouriers,
       toggleFavoriteCourier,
+      fares.sizes,
       fares.fragile,
       computePrice,
     ]

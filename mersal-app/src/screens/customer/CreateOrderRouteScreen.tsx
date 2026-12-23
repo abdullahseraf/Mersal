@@ -43,11 +43,28 @@ export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id]);
 
+  const localUserPhone = user?.phone ? user.phone.replace(/^\+963/, '0') : '';
+  const isSelfRecipient =
+    Boolean(user) &&
+    draft.recipientName.trim() === (user?.name ?? '').trim() &&
+    draft.recipientPhone.trim() === localUserPhone.trim();
+
   const canContinue =
     draft.pickupAddress.trim().length >= 3 &&
     draft.dropoffAddress.trim().length >= 3 &&
     draft.recipientName.trim().length >= 2 &&
     draft.recipientPhone.replace(/\D/g, '').length >= 9;
+
+  const missingHint =
+    draft.pickupAddress.trim().length < 3
+      ? 'حدّد موقع الاستلام للمتابعة'
+      : draft.dropoffAddress.trim().length < 3
+        ? 'حدّد موقع التسليم للمتابعة'
+        : draft.recipientName.trim().length < 2
+          ? 'أدخل اسم المستلم للمتابعة'
+          : draft.recipientPhone.replace(/\D/g, '').length < 9
+            ? 'أدخل رقم جوال المستلم (9 أرقام على الأقل)'
+            : undefined;
 
   return (
     <ScreenContainer edges={['top']}>
@@ -80,9 +97,14 @@ export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.routeTextWrap}>
                   <MersalText variant="caption" color={colors.text.secondary}>
-                    موقع الاستلام
+                    موقع الاستلام · {draft.pickupAddress ? 'اضغط للتغيير' : 'مطلوب'}
                   </MersalText>
-                  <MersalText variant="bodyMedium">{draft.pickupAddress}</MersalText>
+                  <MersalText
+                    variant="bodyMedium"
+                    color={draft.pickupAddress ? colors.text.primary : colors.text.secondary}
+                  >
+                    {draft.pickupAddress || 'اضغط لتحديد موقع الاستلام على الخريطة'}
+                  </MersalText>
                 </View>
                 <MersalIcon name="chevron-small-left" size={20} color={colors.text.secondary} />
               </TouchableOpacity>
@@ -99,9 +121,14 @@ export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
                 </View>
                 <View style={styles.routeTextWrap}>
                   <MersalText variant="caption" color={colors.text.secondary}>
-                    موقع التسليم · اضغط للتغيير
+                    موقع التسليم · {draft.dropoffAddress ? 'اضغط للتغيير' : 'مطلوب'}
                   </MersalText>
-                  <MersalText variant="bodyMedium">{draft.dropoffAddress}</MersalText>
+                  <MersalText
+                    variant="bodyMedium"
+                    color={draft.dropoffAddress ? colors.text.primary : colors.text.secondary}
+                  >
+                    {draft.dropoffAddress || 'اضغط لتحديد موقع التسليم على الخريطة'}
+                  </MersalText>
                 </View>
                 <MersalIcon name="chevron-small-left" size={20} color={colors.text.secondary} />
               </TouchableOpacity>
@@ -112,6 +139,43 @@ export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
           <AnimatedEntrance delay={130}>
             <View style={styles.recipientCard}>
               <MersalText variant="h3">بيانات المستلم</MersalText>
+              {user ? (
+                <View style={styles.recipientToggleRow}>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() =>
+                      updateDraft({
+                        recipientName: user.name ?? '',
+                        recipientPhone: localUserPhone,
+                      })
+                    }
+                    style={[styles.toggleChip, isSelfRecipient && styles.toggleChipActive]}
+                  >
+                    <MersalText
+                      variant="caption"
+                      color={isSelfRecipient ? colors.text.onAction : colors.text.secondary}
+                    >
+                      أنا المستلم
+                    </MersalText>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    activeOpacity={0.85}
+                    onPress={() => {
+                      if (isSelfRecipient) {
+                        updateDraft({ recipientName: '', recipientPhone: '' });
+                      }
+                    }}
+                    style={[styles.toggleChip, !isSelfRecipient && styles.toggleChipActive]}
+                  >
+                    <MersalText
+                      variant="caption"
+                      color={!isSelfRecipient ? colors.text.onAction : colors.text.secondary}
+                    >
+                      شخص آخر
+                    </MersalText>
+                  </TouchableOpacity>
+                </View>
+              ) : null}
 
               <View style={styles.inlineField}>
                 <MersalText variant="caption" color={colors.text.secondary}>
@@ -148,6 +212,11 @@ export const CreateOrderRouteScreen: React.FC<Props> = ({ navigation }) => {
         </ScrollView>
 
         <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
+          {missingHint ? (
+            <MersalText variant="caption" color={colors.text.secondary} align="center" style={styles.hintText}>
+              {missingHint}
+            </MersalText>
+          ) : null}
           <MersalButton
             title="التالي"
             disabled={!canContinue}
@@ -233,5 +302,26 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingTop: spacing.sm,
+    gap: spacing.xs,
+  },
+  recipientToggleRow: {
+    flexDirection: 'row',
+    gap: spacing.sm,
+  },
+  toggleChip: {
+    flex: 1,
+    paddingVertical: spacing.xs,
+    borderRadius: radius.full,
+    backgroundColor: colors.background.base,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    alignItems: 'center',
+  },
+  toggleChipActive: {
+    backgroundColor: colors.action.primary,
+    borderColor: colors.action.primary,
+  },
+  hintText: {
+    marginBottom: 4,
   },
 });

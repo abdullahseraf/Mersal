@@ -28,7 +28,7 @@ import { errorMessage, mersalApi } from '../../services/api';
 import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
-import { colors, spacing } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 
 const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
@@ -89,6 +89,10 @@ export const CourierRegistrationScreen: React.FC = () => {
         const value = asset.base64
           ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`
           : asset.uri;
+        if (value.length > 440_000) {
+          setError('حجم الصورة كبير جداً، يرجى اختيار صورة أصغر أو قصّها.');
+          return;
+        }
         haptics.selection();
         setter(value);
       }
@@ -114,7 +118,7 @@ export const CourierRegistrationScreen: React.FC = () => {
     }
 
     if (step === 2) {
-      if (plate.trim().length < 3) {
+      if (vehicle !== 'bicycle' && plate.trim().length < 3) {
         setError('يرجى إدخال رقم اللوحة');
         return;
       }
@@ -135,11 +139,10 @@ export const CourierRegistrationScreen: React.FC = () => {
         nationalId: nationalId.trim(),
         vehicleType: vehicle,
         ...(vehicleModel.trim().length >= 2 ? { vehicleModel: vehicleModel.trim() } : {}),
-        plateNumber: plate.trim(),
-        idFrontUrl: idFrontData.length <= 440_000 ? idFrontData : undefined,
-        idBackUrl: idBackData.length <= 440_000 ? idBackData : undefined,
-        vehiclePhotoUrl:
-          vehiclePhotoData && vehiclePhotoData.length <= 440_000 ? vehiclePhotoData : undefined,
+        plateNumber: plate.trim() || (vehicle === 'bicycle' ? 'دراجة هوائية' : ''),
+        idFrontUrl: idFrontData,
+        idBackUrl: idBackData,
+        vehiclePhotoUrl: vehiclePhotoData,
       });
       haptics.success();
       navigation.replace(ROUTES.D1_UNDER_REVIEW);
@@ -226,10 +229,10 @@ export const CourierRegistrationScreen: React.FC = () => {
                 placeholder="مثال: هونداي 150cc · 2022"
               />
               <MersalInput
-                label="رقم اللوحة"
+                label={vehicle === 'bicycle' ? 'رقم اللوحة (اختياري للدراجة الهوائية)' : 'رقم اللوحة'}
                 value={plate}
                 onChangeText={setPlate}
-                placeholder="مثال: دمشق 482910"
+                placeholder={vehicle === 'bicycle' ? 'غير مطلوب للدراجة الهوائية' : 'مثال: دمشق 482910'}
               />
               <PhotoSlot
                 label="صورة المركبة"
@@ -242,22 +245,46 @@ export const CourierRegistrationScreen: React.FC = () => {
 
           {step === 3 && (
             <AnimatedEntrance delay={20} style={styles.section}>
-              <SectionHeader title="رفع الوثائق والمراجعة" />
+              <SectionHeader title="مراجعة البيانات قبل الإرسال" />
+              <View style={styles.reviewCard}>
+                <View style={styles.reviewRow}>
+                  <MersalText variant="caption" color={colors.text.secondary}>الاسم الكامل</MersalText>
+                  <MersalText variant="bodyMedium">{fullName.trim()}</MersalText>
+                </View>
+                <View style={styles.reviewRow}>
+                  <MersalText variant="caption" color={colors.text.secondary}>الرقم الوطني</MersalText>
+                  <MersalText variant="bodyMedium">{nationalId.trim()}</MersalText>
+                </View>
+                <View style={styles.reviewRow}>
+                  <MersalText variant="caption" color={colors.text.secondary}>المركبة</MersalText>
+                  <MersalText variant="bodyMedium">
+                    {VEHICLES.find((v) => v.value === vehicle)?.label}
+                    {vehicleModel.trim() ? ` · ${vehicleModel.trim()}` : ''}
+                  </MersalText>
+                </View>
+                {plate.trim() ? (
+                  <View style={styles.reviewRow}>
+                    <MersalText variant="caption" color={colors.text.secondary}>رقم اللوحة</MersalText>
+                    <MersalText variant="bodyMedium">{plate.trim()}</MersalText>
+                  </View>
+                ) : null}
+              </View>
+              <SectionHeader title="الوثائق المرفوعة (اضغط لتغييرها)" />
               <DocumentRow
                 title="صورة الهوية (الوجه الأمامي)"
-                subtitle={idFrontData ? 'تم اختيار الصورة' : 'مطلوب — اضغط للاختيار'}
+                subtitle={idFrontData ? 'تم إرفاق الصورة بنجاح' : 'مطلوب — اضغط للاختيار'}
                 status={idFrontData ? 'uploaded' : 'missing'}
                 onPress={() => pickImage(setIdFrontData)}
               />
               <DocumentRow
                 title="صورة الهوية (الوجه الخلفي)"
-                subtitle={idBackData ? 'تم اختيار الصورة' : 'مطلوب — اضغط للاختيار'}
+                subtitle={idBackData ? 'تم إرفاق الصورة بنجاح' : 'مطلوب — اضغط للاختيار'}
                 status={idBackData ? 'uploaded' : 'missing'}
                 onPress={() => pickImage(setIdBackData)}
               />
               <DocumentRow
                 title="صورة المركبة"
-                subtitle={vehiclePhotoData ? 'تم اختيار الصورة' : 'اختياري — اضغط للاختيار'}
+                subtitle={vehiclePhotoData ? 'تم إرفاق الصورة بنجاح' : 'اختياري — اضغط للاختيار'}
                 status={vehiclePhotoData ? 'uploaded' : 'missing'}
                 onPress={() => pickImage(setVehiclePhotoData)}
               />
@@ -302,5 +329,19 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingTop: spacing.sm,
+  },
+  reviewCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    padding: spacing.lg,
+    gap: spacing.sm,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  reviewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
 });

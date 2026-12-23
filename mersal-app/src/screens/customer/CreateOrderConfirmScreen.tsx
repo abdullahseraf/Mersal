@@ -99,14 +99,6 @@ export const CreateOrderConfirmScreen: React.FC<Props> = ({ navigation }) => {
         </AnimatedEntrance>
 
         <AnimatedEntrance delay={150}>
-          <PriceSummaryCard
-            baseFare={baseFare}
-            fragileFee={fragileFee}
-            paymentMethodLabel={payerLabel}
-          />
-        </AnimatedEntrance>
-
-        <AnimatedEntrance delay={190}>
           <View style={styles.payerWrap}>
             <TouchableOpacity
               activeOpacity={0.85}
@@ -135,6 +127,14 @@ export const CreateOrderConfirmScreen: React.FC<Props> = ({ navigation }) => {
               </MersalText>
             </TouchableOpacity>
           </View>
+        </AnimatedEntrance>
+
+        <AnimatedEntrance delay={190}>
+          <PriceSummaryCard
+            baseFare={baseFare}
+            fragileFee={fragileFee}
+            paymentMethodLabel={payerLabel}
+          />
         </AnimatedEntrance>
       </ScrollView>
 

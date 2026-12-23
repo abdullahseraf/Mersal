@@ -24,7 +24,17 @@ export const SearchingCourierScreen: React.FC<Props> = ({ navigation, route }) =
   const pulse = useRef(new Animated.Value(0.92)).current;
   const { orders, cancelOrder } = useOrders();
   const [cancelling, setCancelling] = useState(false);
-  const status = orders.find((o) => o.id === orderId)?.status;
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const currentOrder = orders.find((o) => o.id === orderId);
+  const status = currentOrder?.status;
+
+  useEffect(() => {
+    const t = setInterval(() => setElapsedSec((s) => s + 1), 1000);
+    return () => clearInterval(t);
+  }, []);
+
+  const mm = String(Math.floor(elapsedSec / 60)).padStart(2, '0');
+  const ss = String(elapsedSec % 60).padStart(2, '0');
 
   // The order context polls the server; react to what the courier side does.
   useEffect(() => {
@@ -95,6 +105,21 @@ export const SearchingCourierScreen: React.FC<Props> = ({ navigation, route }) =
           <MersalText variant="h2" align="center" style={styles.title}>
             نبحث عن أقرب مندوب
           </MersalText>
+
+          <MersalText variant="bodyMedium" color={colors.text.secondary} align="center">
+            الوقت المنقضي: {mm}:{ss} · أقصى انتظار 3 دقائق
+          </MersalText>
+
+          {currentOrder ? (
+            <View style={styles.orderChip}>
+              <MersalText variant="caption" color={colors.text.primary} align="center" numberOfLines={2}>
+                {currentOrder.pickupAddress.split('،')[0]} ← {currentOrder.dropoffAddress.split('،')[0]}
+              </MersalText>
+              <MersalText variant="caption" color={colors.action.primary} align="center">
+                {currentOrder.priceSyp.toLocaleString('en-US')} ل.س
+              </MersalText>
+            </View>
+          ) : null}
 
           <MersalButton
             title="إلغاء"
@@ -188,5 +213,15 @@ const styles = StyleSheet.create({
   },
   cancelBtn: {
     width: '100%',
+  },
+  orderChip: {
+    width: '100%',
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    paddingHorizontal: spacing.md,
+    paddingVertical: spacing.sm,
+    gap: 4,
   },
 });

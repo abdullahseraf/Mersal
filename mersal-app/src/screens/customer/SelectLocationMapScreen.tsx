@@ -9,6 +9,7 @@ import {
   ActivityIndicator,
 } from 'react-native';
 import MapView, { Region } from '../../components/map/maps';
+import * as Location from 'expo-location';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -110,7 +111,27 @@ export const SelectLocationMapScreen: React.FC = () => {
     setSelectedId(undefined);
     setSearchError(null);
     const fallback = nearestAreaName(next.latitude, next.longitude);
-    setMapAddress(`${fallback} (${next.latitude.toFixed(4)}, ${next.longitude.toFixed(4)})`);
+    setMapAddress(fallback);
+  };
+
+  const handleRecenter = async () => {
+    if (Platform.OS === 'web') return;
+    try {
+      const perm = await Location.requestForegroundPermissionsAsync();
+      if (!perm.granted) {
+        setSearchError('يرجى السماح بالوصول للموقع لتحديد مكانك الحالي');
+        return;
+      }
+      const pos = await Location.getCurrentPositionAsync({});
+      const { latitude, longitude } = pos.coords;
+      setSelectedId(undefined);
+      setSearch('');
+      setSearchError(null);
+      setMapAddress(nearestAreaName(latitude, longitude));
+      flyTo(latitude, longitude);
+    } catch {
+      setSearchError('تعذّر تحديد موقعك الحالي');
+    }
   };
 
   const handleSelectPreset = (area: AreaPreset) => {
@@ -210,9 +231,32 @@ export const SelectLocationMapScreen: React.FC = () => {
                 returnKeyType="search"
                 onSubmitEditing={handleSearchSubmit}
               />
-              {searching && <ActivityIndicator size="small" color={colors.action.primary} />}
+              {searching ? (
+                <ActivityIndicator size="small" color={colors.action.primary} />
+              ) : search.trim().length > 0 ? (
+                <TouchableOpacity
+                  onPress={handleSearchSubmit}
+                  activeOpacity={0.75}
+                  style={styles.searchGoBtn}
+                >
+                  <MersalText variant="caption" color={colors.text.onAction}>
+                    بحث
+                  </MersalText>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </AnimatedEntrance>
+
+          {Platform.OS !== 'web' && (
+            <TouchableOpacity
+              activeOpacity={0.85}
+              onPress={handleRecenter}
+              style={styles.recenterBtn}
+              accessibilityLabel="موقعي الحالي"
+            >
+              <MersalIcon name="navigation" size={18} color={colors.action.primary} />
+            </TouchableOpacity>
+          )}
 
           <View pointerEvents="none" style={styles.pinCenter}>
             <View style={styles.hintPill}>
@@ -394,7 +438,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   selectedBanner: {
-    flexDirection: 'row-reverse',
+    flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.xs,
     backgroundColor: colors.background.surface,
@@ -403,6 +447,25 @@ const styles = StyleSheet.create({
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: colors.border.subtle,
+  },
+  searchGoBtn: {
+    backgroundColor: colors.action.primary,
+    paddingHorizontal: spacing.sm,
+    paddingVertical: 4,
+    borderRadius: radius.sm,
+  },
+  recenterBtn: {
+    position: 'absolute',
+    bottom: spacing.lg,
+    end: spacing.lg,
+    width: sizes.touchMin,
+    height: sizes.touchMin,
+    borderRadius: radius.full,
+    backgroundColor: 'rgba(16, 24, 40, 0.92)',
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   selectedText: {
     flex: 1,

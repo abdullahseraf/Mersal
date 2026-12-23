@@ -57,6 +57,13 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
       return;
     }
     if (res.status === 'ok') {
+      if (res.dataUrl.length > 440_000) {
+        Alert.alert(
+          'حجم الصورة كبير',
+          'يرجى اختيار صورة أصغر حتى يتم حفظها مع حسابك.'
+        );
+        return;
+      }
       haptics.selection();
       setAvatarUrl(res.dataUrl);
     }
@@ -133,12 +140,25 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
             />
           </AnimatedEntrance>
 
-          <AnimatedEntrance delay={220}>
+          <AnimatedEntrance delay={220} style={styles.termsWrap}>
             <Checkbox
               checked={agreed}
               onChange={setAgreed}
               label="أوافق على الشروط والأحكام"
             />
+            <TouchableOpacity
+              activeOpacity={0.75}
+              onPress={() =>
+                Alert.alert(
+                  'الشروط والأحكام',
+                  'باستخدامك مرسال توافق على:\n• الالتزام بسياسة الأغراض الممنوعة.\n• تقديم بيانات صحيحة ومحدّثة للمستلم.\n• استخدام رمز التسليم لحماية استلام الطرد.\n• دفع الأجرة المتفق عليها نقداً عند الاستلام أو التسليم.'
+                )
+              }
+            >
+              <MersalText variant="caption" color={colors.action.primary}>
+                قراءة ملخص الشروط والأحكام
+              </MersalText>
+            </TouchableOpacity>
           </AnimatedEntrance>
         </View>
 
@@ -146,6 +166,15 @@ export const CompleteProfileScreen: React.FC<Props> = ({ navigation, route }) =>
           delay={260}
           style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}
         >
+          {!canSubmit ? (
+            <MersalText variant="caption" color={colors.text.secondary} align="center" style={styles.hintText}>
+              {!nameValid
+                ? 'أدخل اسمك الكامل بالأحرف فقط للمتابعة'
+                : phone.replace(/\D/g, '').length < 9
+                  ? 'أدخل رقم جوال مكوّناً من 9 أرقام على الأقل'
+                  : 'وافق على الشروط والأحكام لإتمام التسجيل'}
+            </MersalText>
+          ) : null}
           <MersalButton
             title="إنشاء حساب"
             disabled={!canSubmit}
@@ -183,5 +212,12 @@ const styles = StyleSheet.create({
   footer: {
     paddingHorizontal: sizes.screenPaddingHorizontal,
     paddingTop: spacing.md,
+    gap: spacing.xs,
+  },
+  termsWrap: {
+    gap: spacing.xs,
+  },
+  hintText: {
+    marginBottom: 4,
   },
 });

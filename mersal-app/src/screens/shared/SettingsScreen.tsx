@@ -54,7 +54,7 @@ export const SettingsScreen: React.FC = () => {
           />
           {canSwitchMode && (
             <ListRow
-              icon="settings"
+              icon="users-more"
               title={activeMode === 'courier' ? 'التبديل إلى وضع العميل' : 'العودة إلى وضع المندوب'}
               subtitle={
                 activeMode === 'courier'
@@ -86,7 +86,7 @@ export const SettingsScreen: React.FC = () => {
                 onPress={() => navigation.navigate(ROUTES.D2_SUBSCRIPTION_STATUS)}
               />
               <ListRow
-                icon="settings"
+                icon="navigation"
                 title="معلومات المركبة"
                 onPress={() => navigation.navigate(ROUTES.D5_VEHICLE_INFO)}
               />
