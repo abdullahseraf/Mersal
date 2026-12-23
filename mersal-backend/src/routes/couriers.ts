@@ -202,12 +202,6 @@ router.get('/me/subscription', requireApprovedCourier, async (req: Authenticated
   }
 });
 
-// Renewal used to be free for anyone. Until a payment provider is integrated,
-// subscriptions can only be activated by an admin (PATCH /admin/couriers/:id).
-router.post('/me/subscription/renew', requireApprovedCourier, (_req, res) => {
-  res.status(501).json({ error: 'تجديد الاشتراك عبر الدفع غير متاح بعد' });
-});
-
 // ---- public lookups ----
 
 router.post('/:id/favorite', async (req: AuthenticatedRequest, res, next) => {

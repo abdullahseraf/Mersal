@@ -84,7 +84,7 @@ router.post('/send-otp', async (req, res, next) => {
       sendCount: sendCount + 1,
     });
 
-    // Identical response whether or not the number is registered (no account enumeration).
+    // Returns { sent: true } after rate-limit checks pass (404/409 above handle explicit login/register mode).
     res.json({ sent: true });
   } catch (err) {
     next(err);

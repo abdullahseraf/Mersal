@@ -11,7 +11,6 @@ import {
   MersalText,
   RatingDisplay,
   ScreenContainer,
-  SectionHeader,
 } from '../../components';
 import { useOrders } from '../../hooks';
 import { CustomerStackParamList } from '../../types';
@@ -31,8 +30,6 @@ export const CourierProfileScreen: React.FC<Props> = ({ navigation, route }) => 
   const { favoriteCouriers, toggleFavoriteCourier } = useOrders();
   const courier = favoriteCouriers.find((c) => c.id === courierId);
 
-  const firstName = courier?.name.split(' ')[0] ?? 'المندوب';
-
   return (
     <ScreenContainer edges={['top']}>
       <AppHeader title="ملف المندوب" />
@@ -49,7 +46,11 @@ export const CourierProfileScreen: React.FC<Props> = ({ navigation, route }) => 
               {courier?.name ?? 'المندوب'}
             </MersalText>
             <MersalText variant="bodyMedium" color={colors.text.secondary} align="center">
-              {courier?.vehicleType === 'car' ? 'سيارة' : 'دراجة نارية'} · دمشق
+              {courier?.vehicleType === 'car'
+                ? 'سيارة'
+                : courier?.vehicleType === 'bicycle'
+                  ? 'دراجة هوائية'
+                  : 'دراجة نارية'}
             </MersalText>
             <RatingDisplay
               rating={courier?.rating ?? 0}
@@ -97,7 +98,7 @@ export const CourierProfileScreen: React.FC<Props> = ({ navigation, route }) => 
           }}
         />
         <MersalButton
-          title={`اطلب من ${firstName}`}
+          title="إنشاء طلب توصيل"
           onPress={() => navigation.navigate(ROUTES.C2_ROUTE)}
           style={styles.cta}
         />
@@ -132,19 +133,6 @@ const styles = StyleSheet.create({
     padding: spacing.lg,
     alignItems: 'center',
     gap: spacing.xs,
-    borderWidth: 1,
-    borderColor: colors.border.subtle,
-  },
-  reviewsSection: {
-    gap: spacing.sm,
-  },
-  reviewCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: colors.background.surface,
-    borderRadius: radius.lg,
-    padding: spacing.lg,
     borderWidth: 1,
     borderColor: colors.border.subtle,
   },

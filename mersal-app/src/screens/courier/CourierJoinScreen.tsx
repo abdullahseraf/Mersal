@@ -34,8 +34,10 @@ export const CourierJoinScreen: React.FC = () => {
       mersalApi.courier
         .status()
         .then((res) => {
-          if (res.registrationStatus === 'underReview') {
+          if (res.registrationStatus === 'underReview' || res.registrationStatus === 'approved') {
             navigation.replace(ROUTES.D1_UNDER_REVIEW);
+          } else if (res.registrationStatus === 'rejected') {
+            navigation.replace(ROUTES.D1_REJECTED);
           }
         })
         .catch(() => {});

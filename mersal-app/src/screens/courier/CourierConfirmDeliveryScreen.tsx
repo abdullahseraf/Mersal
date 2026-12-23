@@ -38,7 +38,11 @@ export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation, rout
       .catch(() => {});
   }, [orderId]);
 
-  const amountSyp = order?.totalPriceSyp ?? 25000;
+  const amountSyp = order?.totalPriceSyp ?? 0;
+  const payerNote =
+    order?.payer === 'sender'
+      ? 'الأجرة على المرسل — تأكد من استلامها من المرسل قبل التسليم'
+      : 'الأجرة على المستلم — تُحصّل نقداً عند التسليم';
 
   const handleConfirm = async () => {
     if (code.length !== 6) {
@@ -104,6 +108,11 @@ export const CourierConfirmDeliveryScreen: React.FC<Props> = ({ navigation, rout
         </AnimatedEntrance>
 
         <AnimatedEntrance delay={70}>
+          {order && (
+            <MersalText variant="caption" color={colors.text.secondary} align="center" style={{ marginBottom: spacing.sm }}>
+              {payerNote}
+            </MersalText>
+          )}
           <CashAndCodeConfirm
             amountSyp={amountSyp}
             code={code}

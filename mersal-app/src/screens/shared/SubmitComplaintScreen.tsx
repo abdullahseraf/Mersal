@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { ScrollView, View, StyleSheet, Alert } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -6,14 +6,25 @@ import {
   AnimatedEntrance,
   AppHeader,
   MersalButton,
+  MersalText,
   MersalTextarea,
   Radio,
   ScreenContainer,
   SectionHeader,
+  StatusBadge,
 } from '../../components';
-import { spacing } from '../../theme';
+import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 import { errorMessage, mersalApi } from '../../services/api';
+
+type MyComplaint = {
+  id: string;
+  category: string;
+  message: string;
+  status: 'open' | 'resolved';
+  adminNote?: string;
+  createdAt: string;
+};
 
 const CATEGORIES = [
   'مشكلة في طلب توصيل',
@@ -32,6 +43,14 @@ export const SubmitComplaintScreen: React.FC = () => {
   const [category, setCategory] = useState(CATEGORIES[0]);
   const [message, setMessage] = useState('');
   const [sending, setSending] = useState(false);
+  const [history, setHistory] = useState<MyComplaint[]>([]);
+
+  useEffect(() => {
+    mersalApi.support
+      .myComplaints()
+      .then((res) => setHistory(res.complaints))
+      .catch(() => {});
+  }, []);
 
   return (
     <ScreenContainer edges={['top']}>
@@ -65,6 +84,33 @@ export const SubmitComplaintScreen: React.FC = () => {
             onChangeText={setMessage}
           />
         </AnimatedEntrance>
+
+        {history.length > 0 && (
+          <AnimatedEntrance delay={160} style={styles.historyWrap}>
+            <SectionHeader title="شكاواي السابقة" />
+            {history.map((c) => (
+              <View key={c.id} style={styles.historyCard}>
+                <View style={styles.historyTop}>
+                  <MersalText variant="bodyMedium" style={{ flex: 1 }}>
+                    {c.category}
+                  </MersalText>
+                  <StatusBadge
+                    label={c.status === 'resolved' ? 'تمت المعالجة' : 'مفتوحة'}
+                    tone={c.status === 'resolved' ? 'success' : 'warning'}
+                  />
+                </View>
+                <MersalText variant="caption" color={colors.text.secondary}>
+                  {c.message}
+                </MersalText>
+                {c.adminNote ? (
+                  <MersalText variant="caption" color={colors.action.primary}>
+                    رد الإدارة: {c.adminNote}
+                  </MersalText>
+                ) : null}
+              </View>
+            ))}
+          </AnimatedEntrance>
+        )}
       </ScrollView>
 
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
@@ -98,5 +144,23 @@ const styles = StyleSheet.create({
   },
   footer: {
     paddingTop: spacing.sm,
+  },
+  historyWrap: {
+    gap: spacing.sm,
+    marginTop: spacing.sm,
+  },
+  historyCard: {
+    backgroundColor: colors.background.surface,
+    borderRadius: radius.lg,
+    padding: spacing.md,
+    gap: spacing.xs,
+    borderWidth: 1,
+    borderColor: colors.border.subtle,
+  },
+  historyTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: spacing.sm,
   },
 });

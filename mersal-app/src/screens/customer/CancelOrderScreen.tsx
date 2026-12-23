@@ -93,6 +93,8 @@ export const CancelOrderScreen: React.FC<Props> = ({ navigation, route }) => {
         <MersalButton
           title="تأكيد إلغاء الطلب"
           variant="danger"
+          loading={cancelling}
+          disabled={cancelling}
           onPress={() => setConfirmOpen(true)}
         />
       </View>

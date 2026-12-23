@@ -11,6 +11,15 @@ const complaintSchema = z.object({
   message: z.string().trim().min(5).max(2000),
 });
 
+router.get('/complaints/mine', async (req: AuthenticatedRequest, res, next) => {
+  try {
+    const complaints = await complaintRepository.listByUser(req.user!.id);
+    res.json({ complaints });
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.post('/complaints', async (req: AuthenticatedRequest, res, next) => {
   try {
     const input = complaintSchema.parse(req.body);

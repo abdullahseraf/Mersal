@@ -86,10 +86,7 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
     const courierPos =
       courier?.latitude !== undefined && courier?.longitude !== undefined
         ? { latitude: courier.latitude, longitude: courier.longitude }
-        : {
-            latitude: (pickup.latitude + dropoff.latitude) / 2,
-            longitude: (pickup.longitude + dropoff.longitude) / 2,
-          };
+        : null;
     return { pickup, dropoff, courierPos };
   }, [
     order?.pickupLatitude,
@@ -131,7 +128,7 @@ export const TrackOrderScreen: React.FC<Props> = ({ navigation, route }) => {
             <Marker coordinate={mapCoords.dropoff} title="نقطة التسليم">
               <MapMarker type="dropoff" />
             </Marker>
-            {courier && (
+            {courier && mapCoords.courierPos && (
               <Marker coordinate={mapCoords.courierPos} title={courier.name}>
                 <MapMarker type="courier" />
               </Marker>

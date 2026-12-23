@@ -386,6 +386,18 @@ export const mersalApi = {
       }),
   },
   support: {
+    myComplaints: () =>
+      apiRequest<{
+        complaints: {
+          id: string;
+          category: string;
+          message: string;
+          status: 'open' | 'resolved';
+          adminNote?: string;
+          resolvedAt?: string;
+          createdAt: string;
+        }[];
+      }>('/support/complaints/mine'),
     submitComplaint: (category: string, message: string) =>
       apiRequest<{ complaint: unknown }>('/support/complaints', {
         method: 'POST',

@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { ScrollView, View, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { Alert, ScrollView, View, StyleSheet } from 'react-native';
+import { useNavigation, useRoute } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import {
   AnimatedEntrance,
@@ -14,6 +14,7 @@ import {
   SectionHeader,
 } from '../../components';
 import { useApp } from '../../hooks';
+import { errorMessage, mersalApi } from '../../services/api';
 import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
 
@@ -28,13 +29,35 @@ const FAIL_REASONS = [
  * C3.7 تعذّر التسليم (العميل) & D3.9 تعذّر التسليم (المندوب)
  */
 export const DeliveryFailedScreen: React.FC = () => {
-  const navigation = useNavigation();
+  const navigation = useNavigation<any>();
+  const route = useRoute<any>();
+  const orderId: string | undefined = route.params?.orderId;
   const insets = useSafeAreaInsets();
-  const { role } = useApp();
-  const isCourier = role === 'courier';
+  const { activeMode } = useApp();
+  const isCourier = activeMode === 'courier';
 
   const [reason, setReason] = useState(FAIL_REASONS[0]);
   const [notes, setNotes] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  const handlePress = async () => {
+    if (!isCourier || !orderId) {
+      navigation.popToTop();
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await mersalApi.courier.updateStatus(orderId, 'failed');
+      await mersalApi.orders.report(orderId, reason, notes.trim() || undefined).catch(() => {});
+      haptics.success();
+      Alert.alert('تم تسجيل تعذّر التسليم', 'تم تحديث حالة الطلب وإبلاغ المرسل لإعادة الغرض.');
+      navigation.popToTop();
+    } catch (err) {
+      Alert.alert('تعذّر تحديث الحالة', errorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <ScreenContainer edges={['top']}>
@@ -90,10 +113,9 @@ export const DeliveryFailedScreen: React.FC = () => {
       <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, spacing.lg) }]}>
         <MersalButton
           title={isCourier ? 'تأكيد تعذّر التسليم' : 'العودة للرئيسية'}
-          onPress={() => {
-            haptics.success();
-            navigation.goBack();
-          }}
+          loading={submitting}
+          disabled={submitting}
+          onPress={handlePress}
         />
       </View>
     </ScreenContainer>

@@ -60,7 +60,7 @@ export interface AdminStats {
 
 export interface AdminOrder {
   id: string;
-  customerId: string;
+  customerId: string | null;
   courierId?: string;
   customerName?: string;
   customerPhone?: string;

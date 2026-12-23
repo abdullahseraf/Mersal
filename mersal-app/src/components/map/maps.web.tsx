@@ -8,8 +8,17 @@ const MapView = forwardRef(({ style, children }: any, ref) => {
     fitToCoordinates() {},
   }));
   return (
-    <View style={[{ alignItems: 'center', justifyContent: 'center', backgroundColor: '#eee' }, style]}>
-      <Text>Map is not available on web</Text>
+    <View
+      style={[
+        {
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: '#101828',
+        },
+        style,
+      ]}
+    >
+      <Text style={{ color: '#98A2B3', fontSize: 13 }}>الخريطة غير متاحة على نسخة الويب</Text>
       {children}
     </View>
   );

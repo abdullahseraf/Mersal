@@ -1,8 +1,10 @@
-import React from 'react';
-import { View, StyleSheet } from 'react-native';
+import React, { useState } from 'react';
+import { Alert, View, StyleSheet } from 'react-native';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { StatusBar } from 'expo-status-bar';
 import { AnimatedEntrance, MersalButton, MersalIcon, MersalText } from '../../components';
+import { useOrders } from '../../hooks';
+import { errorMessage } from '../../services/api';
 import { CustomerStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, shadows, spacing } from '../../theme';
@@ -13,6 +15,21 @@ type Props = NativeStackScreenProps<CustomerStackParamList, typeof ROUTES.C3_NO_
  * C3.2 لا يوجد مندوب متاح — Literal Figma layout
  */
 export const NoCourierFoundScreen: React.FC<Props> = ({ navigation, route }) => {
+  const { orderId } = route.params;
+  const { cancelOrder } = useOrders();
+  const [cancelling, setCancelling] = useState(false);
+
+  const handleCancel = async () => {
+    setCancelling(true);
+    try {
+      await cancelOrder(orderId, 'لا يوجد مندوب متاح');
+      navigation.popToTop();
+    } catch (err) {
+      Alert.alert('تعذّر إلغاء الطلب', errorMessage(err));
+      setCancelling(false);
+    }
+  };
+
   return (
     <View style={styles.container}>
       <StatusBar style="light" />
@@ -23,14 +40,23 @@ export const NoCourierFoundScreen: React.FC<Props> = ({ navigation, route }) => 
             لا يوجد مندوب متاح الآن
           </MersalText>
           <MersalText variant="bodyMedium" color={colors.text.secondary} align="center">
-            يرجى المحاولة مجدداً بعد قليل
+            يرجى المحاولة مجدداً بعد قليل أو إلغاء الطلب والعودة للرئيسية
           </MersalText>
           <MersalButton
             title="إعادة المحاولة"
+            disabled={cancelling}
             onPress={() =>
-              navigation.replace(ROUTES.C3_SEARCHING_COURIER, { orderId: route.params.orderId })
+              navigation.replace(ROUTES.C3_SEARCHING_COURIER, { orderId })
             }
             style={styles.btn}
+          />
+          <MersalButton
+            title="إلغاء الطلب"
+            variant="outline"
+            loading={cancelling}
+            disabled={cancelling}
+            onPress={handleCancel}
+            style={styles.cancelBtn}
           />
         </View>
       </AnimatedEntrance>
@@ -63,5 +89,8 @@ const styles = StyleSheet.create({
   btn: {
     width: '100%',
     marginTop: spacing.md,
+  },
+  cancelBtn: {
+    width: '100%',
   },
 });

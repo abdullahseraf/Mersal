@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ScrollView, View, StyleSheet, RefreshControl } from 'react-native';
+import { Alert, ScrollView, View, StyleSheet, RefreshControl, TouchableOpacity } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
 import {
   AnimatedEntrance,
@@ -63,8 +63,21 @@ export const NotificationsScreen: React.FC = () => {
     setItems((prev) => prev.map((i) => (i.id === id ? { ...i, unread: false } : i)));
     try {
       await mersalApi.notifications.markRead(id);
-    } catch {
+    } catch (err) {
       setItems((prev) => prev.map((i) => (i.id === id ? { ...i, unread: true } : i)));
+      Alert.alert('تعذّر تحديث الإشعار', errorMessage(err));
+    }
+  };
+
+  const markAllRead = async () => {
+    const unread = items.filter((i) => i.unread);
+    if (unread.length === 0) return;
+    setItems((prev) => prev.map((i) => ({ ...i, unread: false })));
+    try {
+      await Promise.all(unread.map((i) => mersalApi.notifications.markRead(i.id)));
+    } catch (err) {
+      void load(true);
+      Alert.alert('تعذّر تحديث بعض الإشعارات', errorMessage(err));
     }
   };
 
@@ -86,7 +99,16 @@ export const NotificationsScreen: React.FC = () => {
         <AnimatedEntrance delay={20} style={styles.intro}>
           <View style={styles.introRow}>
             <MersalText variant="h2">آخر تحديثاتك</MersalText>
-            {unreadCount > 0 && <StatusBadge label={`${unreadCount} جديدة`} tone="info" />}
+            {unreadCount > 0 && (
+              <View style={styles.introActions}>
+                <StatusBadge label={`${unreadCount} جديدة`} tone="info" />
+                <TouchableOpacity activeOpacity={0.75} onPress={markAllRead}>
+                  <MersalText variant="caption" color={colors.action.primary}>
+                    تحديد الكل كمقروء
+                  </MersalText>
+                </TouchableOpacity>
+              </View>
+            )}
           </View>
           <MersalText variant="bodyMedium" color="rgba(152, 162, 179, 1)">
             تابع طلباتك وتحديثات حسابك أولاً بأول.
@@ -138,5 +160,10 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+  },
+  introActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm,
   },
 });

@@ -25,6 +25,19 @@ export const complaintRepository = {
     return toComplaintRecord(created);
   },
 
+  async listByUser(userId: string) {
+    const rows = await prisma.complaint.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+    return rows.map((c) => ({
+      ...toComplaintRecord(c),
+      status: c.status,
+      ...(c.adminNote ? { adminNote: c.adminNote } : {}),
+      ...(c.resolvedAt ? { resolvedAt: c.resolvedAt.toISOString() } : {}),
+    }));
+  },
+
   async listAllForAdmin(): Promise<AdminComplaintDetail[]> {
     const rows = await prisma.complaint.findMany({
       include: { user: { select: { name: true, phone: true } } },

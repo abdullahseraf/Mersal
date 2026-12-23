@@ -14,6 +14,8 @@ async function main() {
       await disconnectDatabase();
       process.exit(0);
     });
+    // Force-close keep-alive / SSE connections so deploys don't hang until SIGKILL.
+    server.closeAllConnections?.();
   };
 
   process.on('SIGINT', shutdown);

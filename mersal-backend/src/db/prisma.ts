@@ -9,7 +9,12 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 function createPrismaClient(): { prisma: PrismaClient; pool: Pool } {
-  const pool = new Pool({ connectionString: env.databaseUrl });
+  const pool = new Pool({
+    connectionString: env.databaseUrl,
+    max: 10,
+    idleTimeoutMillis: 30_000,
+    connectionTimeoutMillis: 10_000,
+  });
   const adapter = new PrismaPg(pool);
   const prisma = new PrismaClient({
     adapter,

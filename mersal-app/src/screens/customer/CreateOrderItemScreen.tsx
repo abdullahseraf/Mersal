@@ -10,7 +10,6 @@ import {
   MersalButton,
   MersalTextarea,
   PackageSize,
-  PhotoSlot,
   ScreenContainer,
   SectionHeader,
   SizeCard,
@@ -43,7 +42,7 @@ const SIZES: { id: PackageSize; title: string; subtitle: string }[] = [
  */
 export const CreateOrderItemScreen: React.FC<Props> = ({ navigation }) => {
   const insets = useSafeAreaInsets();
-  const { draft, updateDraft } = useOrders();
+  const { draft, updateDraft, fragileFeeSyp } = useOrders();
 
   return (
     <ScreenContainer edges={['top']}>
@@ -100,11 +99,10 @@ export const CreateOrderItemScreen: React.FC<Props> = ({ navigation }) => {
         </AnimatedEntrance>
 
         <AnimatedEntrance delay={200} style={styles.section}>
-          <PhotoSlot label="إضافة صورة للغرض (اختياري)" />
           <Checkbox
             checked={draft.fragile}
             onChange={(fragile) => updateDraft({ fragile })}
-            label="قابل للكسر — يتطلب عناية خاصة (+5,000 ل.س)"
+            label={`قابل للكسر — يتطلب عناية خاصة (+${fragileFeeSyp.toLocaleString('en-US')} ل.س)`}
           />
         </AnimatedEntrance>
       </ScrollView>

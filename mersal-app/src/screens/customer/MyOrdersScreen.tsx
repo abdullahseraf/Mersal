@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
+import React, { useCallback, useState } from 'react';
 import { RefreshControl, ScrollView, View, TouchableOpacity, StyleSheet } from 'react-native';
-import { useNavigation } from '@react-navigation/native';
+import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   ActiveOrderCard,
@@ -15,6 +15,7 @@ import {
   StatusTone,
 } from '../../components';
 import { useOrders } from '../../hooks';
+import { mersalApi } from '../../services/api';
 import { CustomerStackParamList, OrderStatus } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { formatPrice, shortOrderId } from '../../utils/format';
@@ -37,10 +38,23 @@ const STATUS_META: Record<OrderStatus, { label: string; tone: StatusTone }> = {
  */
 export const MyOrdersScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CustomerStackParamList>>();
-  const { orders, activeOrder, updateDraft, refresh, loading, loadError } = useOrders();
+  const { orders, updateDraft, refresh, loading, loadError } = useOrders();
   const [tab, setTab] = useState<TabKey>('current');
   const [refreshing, setRefreshing] = useState(false);
+  const [hasUnread, setHasUnread] = useState(false);
 
+  useFocusEffect(
+    useCallback(() => {
+      mersalApi.notifications
+        .list()
+        .then((res) => setHasUnread(res.notifications.some((n) => n.unread)))
+        .catch(() => {});
+    }, [])
+  );
+
+  const activeOrders = orders.filter((o) =>
+    ['searching', 'accepted', 'picked_up', 'in_transit'].includes(o.status)
+  );
   const previousOrders = orders.filter((o) =>
     ['delivered', 'cancelled', 'failed'].includes(o.status)
   );
@@ -50,7 +64,7 @@ export const MyOrdersScreen: React.FC = () => {
       <AppHeader
         type="home"
         title="طلباتي"
-        hasUnreadNotifications
+        hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
       />
 
@@ -88,17 +102,24 @@ export const MyOrdersScreen: React.FC = () => {
           </TouchableOpacity>
         )}
         {tab === 'current' ? (
-          activeOrder ? (
-            <AnimatedEntrance delay={60}>
-              <ActiveOrderCard
-                routeText={`${activeOrder.pickupAddress.split('،')[0]} ← ${activeOrder.dropoffAddress.split('،')[0]}`}
-                etaText={`${activeOrder.etaMinutes ?? 8} د`}
-                status={activeOrder.status}
-                onPress={() =>
-                  navigation.navigate(ROUTES.C3_TRACK_ORDER, { orderId: activeOrder.id })
-                }
-              />
-            </AnimatedEntrance>
+          activeOrders.length > 0 ? (
+            activeOrders.map((ord, idx) => (
+              <AnimatedEntrance key={ord.id} delay={50 + idx * 40}>
+                <ActiveOrderCard
+                  routeText={`${ord.pickupAddress.split('،')[0]} ← ${ord.dropoffAddress.split('،')[0]}`}
+                  etaText={`${ord.etaMinutes ?? 8} د`}
+                  status={ord.status}
+                  onPress={() =>
+                    navigation.navigate(
+                      ord.status === 'searching'
+                        ? ROUTES.C3_SEARCHING_COURIER
+                        : ROUTES.C3_TRACK_ORDER,
+                      { orderId: ord.id }
+                    )
+                  }
+                />
+              </AnimatedEntrance>
+            ))
           ) : (
             <AnimatedEntrance delay={60}>
               <EmptyState
@@ -146,7 +167,12 @@ export const MyOrdersScreen: React.FC = () => {
                         onPress={() => {
                           updateDraft({
                             pickupAddress: order.pickupAddress,
+                            pickupLatitude: order.pickupLatitude,
+                            pickupLongitude: order.pickupLongitude,
                             dropoffAddress: order.dropoffAddress,
+                            dropoffLatitude: order.dropoffLatitude,
+                            dropoffLongitude: order.dropoffLongitude,
+                            recipientName: order.recipientName,
                           });
                           navigation.navigate(ROUTES.C2_ROUTE);
                         }}

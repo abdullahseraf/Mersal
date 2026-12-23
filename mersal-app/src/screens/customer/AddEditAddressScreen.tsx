@@ -116,17 +116,26 @@ export const AddEditAddressScreen: React.FC<Props> = ({ navigation, route }) => 
     }
   };
 
-  const handleRemove = async () => {
+  const handleRemove = () => {
     if (!existing) return;
-    setBusy(true);
-    try {
-      await removeSavedAddress(existing.id);
-      haptics.light();
-      navigation.goBack();
-    } catch (err) {
-      Alert.alert('تعذّر حذف العنوان', errorMessage(err));
-      setBusy(false);
-    }
+    Alert.alert('حذف العنوان', `هل أنت متأكد من حذف "${existing.label}"؟`, [
+      { text: 'إلغاء', style: 'cancel' },
+      {
+        text: 'حذف',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(true);
+          try {
+            await removeSavedAddress(existing.id);
+            haptics.light();
+            navigation.goBack();
+          } catch (err) {
+            Alert.alert('تعذّر حذف العنوان', errorMessage(err));
+            setBusy(false);
+          }
+        },
+      },
+    ]);
   };
 
   return (

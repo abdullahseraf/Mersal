@@ -31,11 +31,10 @@ export const ProfileScreen: React.FC = () => {
       >
         <AnimatedEntrance delay={20}>
           <ProfileHeaderCard
-            name={user?.name ?? (activeMode === 'courier' ? 'أحمد الحموي' : 'أحمد')}
-            phone={user?.phone ?? '+963 944 123 456'}
+            name={user?.name ?? ''}
+            phone={user?.phone ?? ''}
             role={activeMode}
             avatarUrl={user?.avatarUrl}
-            rating={activeMode === 'courier' ? 4.9 : undefined}
           />
         </AnimatedEntrance>
 

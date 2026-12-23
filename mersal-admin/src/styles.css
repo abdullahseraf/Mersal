@@ -452,3 +452,36 @@ button:disabled {
   color: var(--text-secondary);
   font-size: 12px;
 }
+
+@media (max-width: 900px) {
+  .layout {
+    flex-direction: column;
+  }
+
+  .sidebar {
+    width: 100%;
+    border-left: none;
+    border-bottom: 1px solid var(--border-subtle);
+    padding: 16px;
+    gap: 12px;
+  }
+
+  .nav-list {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .main {
+    padding: 16px;
+    overflow-x: hidden;
+  }
+
+  .panel {
+    overflow-x: auto;
+  }
+
+  table {
+    min-width: 640px;
+  }
+}

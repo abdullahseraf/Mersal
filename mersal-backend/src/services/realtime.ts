@@ -14,4 +14,5 @@ class RealtimeBus extends EventEmitter {
 }
 
 export const realtimeBus = new RealtimeBus();
-realtimeBus.setMaxListeners(200);
+// SSE routes remove their listeners on disconnect; avoid false warnings at 200+ concurrent clients.
+realtimeBus.setMaxListeners(0);

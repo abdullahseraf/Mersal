@@ -1,19 +1,20 @@
 import React, { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import {
   AnimatedEntrance,
   AppHeader,
   EmptyState,
+  MersalText,
   OrderItemCard,
   ScreenContainer,
   SegmentedTabs,
 } from '../../components';
-import { mersalApi, ServerOrder } from '../../services/api';
+import { errorMessage, mersalApi, ServerOrder } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
-import { spacing } from '../../theme';
+import { colors, spacing } from '../../theme';
 
 type TabKey = 'delivered' | 'cancelled';
 
@@ -24,14 +25,31 @@ export const CourierHistoryScreen: React.FC = () => {
   const navigation = useNavigation<NativeStackNavigationProp<CourierStackParamList>>();
   const [tab, setTab] = useState<TabKey>('delivered');
   const [orders, setOrders] = useState<ServerOrder[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasUnread, setHasUnread] = useState(false);
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    setLoadError(null);
+    try {
+      const [ordRes, notifRes] = await Promise.all([
+        mersalApi.orders.list(),
+        mersalApi.notifications.list().catch(() => null),
+      ]);
+      setOrders(ordRes.orders);
+      if (notifRes) setHasUnread(notifRes.notifications.some((n) => n.unread));
+    } catch (err) {
+      setLoadError(errorMessage(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      mersalApi.orders
-        .list()
-        .then((res) => setOrders(res.orders))
-        .catch(() => {});
-    }, [])
+      void load();
+    }, [load])
   );
 
   const filtered = orders.filter((o) =>
@@ -43,7 +61,7 @@ export const CourierHistoryScreen: React.FC = () => {
       <AppHeader
         type="home"
         title="سجل الطلبات"
-        hasUnreadNotifications
+        hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
       />
 
@@ -61,7 +79,21 @@ export const CourierHistoryScreen: React.FC = () => {
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor={colors.action.primary}
+          />
+        }
       >
+        {loadError ? (
+          <TouchableOpacity activeOpacity={0.8} onPress={() => load(true)}>
+            <MersalText variant="caption" color={colors.status.error} align="center">
+              {loadError} · اضغط لإعادة المحاولة
+            </MersalText>
+          </TouchableOpacity>
+        ) : null}
         {filtered.length === 0 ? (
           <EmptyState
             icon="document-clean"

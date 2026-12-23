@@ -97,7 +97,7 @@ const Pager: React.FC<{ page: number; total: number; onPage: (p: number) => void
 
 export const App: React.FC = () => {
   const [authenticated, setAuthenticated] = useState(Boolean(getStoredToken()));
-  const [email, setEmail] = useState('admin@mersal.sy');
+  const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loginError, setLoginError] = useState<string | null>(null);
   const [loggingIn, setLoggingIn] = useState(false);
@@ -134,6 +134,25 @@ export const App: React.FC = () => {
   });
   const [subStartDates, setSubStartDates] = useState<Record<string, string>>({});
   const [subDates, setSubDates] = useState<Record<string, string>>({});
+  const [pricingDirty, setPricingDirty] = useState(false);
+
+  const selectedCourierRef = React.useRef<AdminCourier | null>(null);
+  const selectedOrderRef = React.useRef<AdminOrder | null>(null);
+  const pricingDirtyRef = React.useRef(false);
+  selectedCourierRef.current = selectedCourier;
+  selectedOrderRef.current = selectedOrder;
+  pricingDirtyRef.current = pricingDirty;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSelectedCourier(null);
+        setSelectedOrder(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
 
   useEffect(() => {
     if (!notice) return;
@@ -174,18 +193,23 @@ export const App: React.FC = () => {
       setUsers(u.users);
       setComplaints(cmp.complaints);
       setPricing(pr.pricing);
-      setPricingForm({
-        smallFareSyp: String(pr.pricing.smallFareSyp),
-        mediumFareSyp: String(pr.pricing.mediumFareSyp),
-        largeFareSyp: String(pr.pricing.largeFareSyp),
-        fragileFeeSyp: String(pr.pricing.fragileFeeSyp),
-        perKmFeeSyp: String(pr.pricing.perKmFeeSyp),
-      });
-      if (selectedCourier) {
-        setSelectedCourier(c.couriers.find((x) => x.id === selectedCourier.id) ?? null);
+      if (!silent || !pricingDirtyRef.current) {
+        setPricingForm({
+          smallFareSyp: String(pr.pricing.smallFareSyp),
+          mediumFareSyp: String(pr.pricing.mediumFareSyp),
+          largeFareSyp: String(pr.pricing.largeFareSyp),
+          fragileFeeSyp: String(pr.pricing.fragileFeeSyp),
+          perKmFeeSyp: String(pr.pricing.perKmFeeSyp),
+        });
+        setPricingDirty(false);
       }
-      if (selectedOrder) {
-        setSelectedOrder(o.orders.find((x) => x.id === selectedOrder.id) ?? null);
+      if (selectedCourierRef.current) {
+        const curId = selectedCourierRef.current.id;
+        setSelectedCourier(c.couriers.find((x) => x.id === curId) ?? null);
+      }
+      if (selectedOrderRef.current) {
+        const ordId = selectedOrderRef.current.id;
+        setSelectedOrder(o.orders.find((x) => x.id === ordId) ?? null);
       }
     } catch (err) {
       handleApiError(err);
@@ -628,7 +652,7 @@ export const App: React.FC = () => {
                           </div>
                         </td>
                         <td>{o.courierName ?? 'لم يُعيّن'}</td>
-                        <td style={{ color: 'var(--lime)', fontWeight: 700 }}>{o.deliveryCode}</td>
+                        <td style={{ color: 'var(--lime)', fontWeight: 700 }} dir="ltr">{o.deliveryCode}</td>
                         <td>{o.totalPriceSyp.toLocaleString('en-US')} ل.س</td>
                         <td>
                           <span className={`badge ${st.cls}`}>{st.label}</span>
@@ -900,26 +924,34 @@ export const App: React.FC = () => {
                             <button
                               className="btn-outline"
                               disabled={busy !== null}
-                              onClick={() =>
+                              onClick={() => {
+                                if (!currentStartVal || !currentDateVal) {
+                                  setNotice({ type: 'error', text: 'يرجى تحديد تاريخ البداية والانتهاء' });
+                                  return;
+                                }
+                                const startIso = new Date(`${currentStartVal}T00:00:00.000Z`).toISOString();
+                                const endDate = new Date(`${currentDateVal}T23:59:59.000Z`);
+                                if (Number.isNaN(endDate.getTime()) || new Date(startIso).getTime() > endDate.getTime()) {
+                                  setNotice({ type: 'error', text: 'تاريخ البداية يجب أن يكون قبل تاريخ الانتهاء' });
+                                  return;
+                                }
+                                const nextState =
+                                  endDate.getTime() <= Date.now()
+                                    ? 'expired'
+                                    : c.subscriptionState === 'trial'
+                                      ? 'trial'
+                                      : 'active';
                                 runAction(
                                   `sub-date-${c.id}`,
                                   () =>
                                     adminApi.updateCourier(c.id, {
-                                      subscriptionStartsAt: new Date(
-                                        `${currentStartVal}T00:00:00.000Z`
-                                      ).toISOString(),
-                                      subscriptionExpiresAt: new Date(
-                                        `${currentDateVal}T23:59:59.000Z`
-                                      ).toISOString(),
-                                      subscriptionState:
-                                        new Date(`${currentDateVal}T23:59:59.000Z`).getTime() >
-                                        Date.now()
-                                          ? 'active'
-                                          : 'expired',
+                                      subscriptionStartsAt: startIso,
+                                      subscriptionExpiresAt: endDate.toISOString(),
+                                      subscriptionState: nextState,
                                     }),
                                   'تم تحديث تواريخ الاشتراك'
-                                )
-                              }
+                                );
+                              }}
                             >
                               حفظ التواريخ
                             </button>
@@ -965,7 +997,10 @@ export const App: React.FC = () => {
                             <button
                               className="btn-outline btn-danger"
                               disabled={busy !== null || c.subscriptionState === 'expired'}
-                              onClick={() =>
+                              onClick={() => {
+                                if (!window.confirm(`هل أنت متأكد من إنهاء اشتراك المندوب "${c.name}" وإيقافه عن استقبال الطلبات؟`)) {
+                                  return;
+                                }
                                 runAction(
                                   `sub-exp-${c.id}`,
                                   () =>
@@ -973,8 +1008,8 @@ export const App: React.FC = () => {
                                       subscriptionState: 'expired',
                                     }),
                                   'تم إنهاء الاشتراك وإيقاف المندوب'
-                                )
-                              }
+                                );
+                              }}
                             >
                               إنهاء
                             </button>
@@ -1004,9 +1039,10 @@ export const App: React.FC = () => {
                   min={0}
                   className="input"
                   value={pricingForm.smallFareSyp}
-                  onChange={(e) =>
-                    setPricingForm((p) => ({ ...p, smallFareSyp: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPricingDirty(true);
+                    setPricingForm((p) => ({ ...p, smallFareSyp: e.target.value }));
+                  }}
                 />
               </div>
               <div className="field">
@@ -1016,9 +1052,10 @@ export const App: React.FC = () => {
                   min={0}
                   className="input"
                   value={pricingForm.mediumFareSyp}
-                  onChange={(e) =>
-                    setPricingForm((p) => ({ ...p, mediumFareSyp: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPricingDirty(true);
+                    setPricingForm((p) => ({ ...p, mediumFareSyp: e.target.value }));
+                  }}
                 />
               </div>
               <div className="field">
@@ -1028,9 +1065,10 @@ export const App: React.FC = () => {
                   min={0}
                   className="input"
                   value={pricingForm.largeFareSyp}
-                  onChange={(e) =>
-                    setPricingForm((p) => ({ ...p, largeFareSyp: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPricingDirty(true);
+                    setPricingForm((p) => ({ ...p, largeFareSyp: e.target.value }));
+                  }}
                 />
               </div>
               <div className="field">
@@ -1040,9 +1078,10 @@ export const App: React.FC = () => {
                   min={0}
                   className="input"
                   value={pricingForm.fragileFeeSyp}
-                  onChange={(e) =>
-                    setPricingForm((p) => ({ ...p, fragileFeeSyp: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPricingDirty(true);
+                    setPricingForm((p) => ({ ...p, fragileFeeSyp: e.target.value }));
+                  }}
                 />
               </div>
               <div className="field">
@@ -1052,9 +1091,10 @@ export const App: React.FC = () => {
                   min={0}
                   className="input"
                   value={pricingForm.perKmFeeSyp}
-                  onChange={(e) =>
-                    setPricingForm((p) => ({ ...p, perKmFeeSyp: e.target.value }))
-                  }
+                  onChange={(e) => {
+                    setPricingDirty(true);
+                    setPricingForm((p) => ({ ...p, perKmFeeSyp: e.target.value }));
+                  }}
                 />
               </div>
             </div>
@@ -1067,20 +1107,27 @@ export const App: React.FC = () => {
               <button
                 className="btn-primary"
                 disabled={busy !== null}
-                onClick={() =>
+                onClick={() => {
+                  const vals = {
+                    smallFareSyp: Number(pricingForm.smallFareSyp),
+                    mediumFareSyp: Number(pricingForm.mediumFareSyp),
+                    largeFareSyp: Number(pricingForm.largeFareSyp),
+                    fragileFeeSyp: Number(pricingForm.fragileFeeSyp),
+                    perKmFeeSyp: Number(pricingForm.perKmFeeSyp),
+                  };
+                  if (Object.values(vals).some((v) => !Number.isFinite(v) || v < 0)) {
+                    setNotice({ type: 'error', text: 'يرجى إدخال أرقام صحيحة غير سالبة لجميع الحقول' });
+                    return;
+                  }
                   runAction(
                     'save-pricing',
-                    () =>
-                      adminApi.updatePricing({
-                        smallFareSyp: Number(pricingForm.smallFareSyp) || 0,
-                        mediumFareSyp: Number(pricingForm.mediumFareSyp) || 0,
-                        largeFareSyp: Number(pricingForm.largeFareSyp) || 0,
-                        fragileFeeSyp: Number(pricingForm.fragileFeeSyp) || 0,
-                        perKmFeeSyp: Number(pricingForm.perKmFeeSyp) || 0,
-                      }),
+                    async () => {
+                      await adminApi.updatePricing(vals);
+                      setPricingDirty(false);
+                    },
                     'تم حفظ إعدادات التسعير وتطبيقها على الطلبات الجديدة'
-                  )
-                }
+                  );
+                }}
               >
                 حفظ إعدادات التسعير
               </button>

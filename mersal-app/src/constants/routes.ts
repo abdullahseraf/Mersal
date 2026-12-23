@@ -14,23 +14,14 @@ export const ROUTES = {
   S2_UNREGISTERED_PHONE: 'S2_1B_UnregisteredPhone',
   S2_OTP: 'S2_2_Otp',
   S2_COMPLETE_PROFILE: 'S2_3_CompleteProfile',
-  S2_ROLE_PICKER: 'S2_4_RolePicker',
-
-  // S3 · Common States
-  S3_NO_INTERNET: 'S3_1_NoInternet',
-  S3_GENERIC_ERROR: 'S3_2_GenericError',
-  S3_EMPTY_LIST: 'S3_3_EmptyList',
 
   // S4 · Profile
   S4_PROFILE: 'S4_1_Profile',
   S4_EDIT_PROFILE: 'S4_2_EditProfile',
-  S4_PAST_ORDER_DETAILS: 'S4_3_PastOrderDetails',
 
   // S5 · Notifications & Settings
   S5_NOTIFICATIONS: 'S5_1_Notifications',
   S5_SETTINGS: 'S5_2_Settings',
-  S5_LOGOUT_CONFIRM: 'S5_3A_LogoutConfirm',
-  S5_DELETE_ACCOUNT_CONFIRM: 'S5_3B_DeleteAccountConfirm',
 
   // S6 · Support
   S6_HELP_CENTER: 'S6_1_HelpCenter',
@@ -57,16 +48,11 @@ export const ROUTES = {
   C3_NO_COURIER_FOUND: 'C3_2_NoCourierFound',
   C3_TRACK_ORDER: 'C3_3_TrackOrder',
   C3_CANCEL_ORDER: 'C3_4_CancelOrder',
-  C3_CANCEL_EXPIRED: 'C3_4B_CancelExpired',
   C3_COMPLETE_AND_RATE: 'C3_5_CompleteAndRate',
-  C3_LOW_RATING_REASONS: 'C3_5B_LowRatingReasons',
   C3_REPORT_ISSUE: 'C3_6_ReportIssue',
-  C3_DELIVERY_FAILED: 'C3_7_DeliveryFailed',
-  C3_QUICK_CONTACT: 'C3_8_QuickContact',
 
   // C4 · Customer Orders & Addresses
   C4_MY_ORDERS: 'C4_1_MyOrders',
-  C4_CURRENT_ORDERS: 'C4_1B_CurrentOrders',
   C4_SAVED_ADDRESSES: 'C4_2_SavedAddresses',
   C4_ADD_EDIT_ADDRESS: 'C4_3_AddEditAddress',
 

@@ -105,7 +105,11 @@ export const CompleteAndRateScreen: React.FC<Props> = ({ navigation, route }) =>
                 <RatingDisplay rating={courier.rating} count={courier.completedDeliveries} />
               )}
               <MersalText variant="caption" color={colors.text.secondary}>
-                {courier?.vehicleType === 'car' ? 'سيارة' : courier?.vehicleType === 'bicycle' ? 'دراجة هوائية' : 'دراجة نارية'} · دمشق
+                {courier?.vehicleType === 'car'
+                  ? 'سيارة'
+                  : courier?.vehicleType === 'bicycle'
+                    ? 'دراجة هوائية'
+                    : 'دراجة نارية'}
               </MersalText>
             </View>
           </View>

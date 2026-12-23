@@ -36,7 +36,7 @@ export const ReportIssueScreen: React.FC<Props> = ({ navigation, route }) => {
   const { orderId } = route.params;
   const { reportOrder } = useOrders();
   const [sending, setSending] = useState(false);
-  const [issueType, setIssueType] = useState(ISSUE_TYPES[1]);
+  const [issueType, setIssueType] = useState(ISSUE_TYPES[0]);
   const [details, setDetails] = useState('');
 
   return (

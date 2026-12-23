@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet } from 'react-native';
+import { RefreshControl, ScrollView, StyleSheet, TouchableOpacity } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useFocusEffect, useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
@@ -12,7 +12,7 @@ import {
   ScreenContainer,
   SectionHeader,
 } from '../../components';
-import { CourierOrder, mersalApi } from '../../services/api';
+import { CourierOrder, errorMessage, mersalApi } from '../../services/api';
 import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, shadows, spacing } from '../../theme';
@@ -25,18 +25,33 @@ export const CourierEarningsScreen: React.FC = () => {
   const [totalSyp, setTotalSyp] = useState(0);
   const [completedCount, setCompletedCount] = useState(0);
   const [entries, setEntries] = useState<CourierOrder[]>([]);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [hasUnread, setHasUnread] = useState(false);
+
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    setLoadError(null);
+    try {
+      const [res, notifRes] = await Promise.all([
+        mersalApi.courier.earnings(),
+        mersalApi.notifications.list().catch(() => null),
+      ]);
+      setTotalSyp(res.totalSyp);
+      setCompletedCount(res.completedCount);
+      setEntries(res.entries);
+      if (notifRes) setHasUnread(notifRes.notifications.some((n) => n.unread));
+    } catch (err) {
+      setLoadError(errorMessage(err));
+    } finally {
+      setRefreshing(false);
+    }
+  }, []);
 
   useFocusEffect(
     useCallback(() => {
-      mersalApi.courier
-        .earnings()
-        .then((res) => {
-          setTotalSyp(res.totalSyp);
-          setCompletedCount(res.completedCount);
-          setEntries(res.entries);
-        })
-        .catch(() => {});
-    }, [])
+      void load();
+    }, [load])
   );
 
   return (
@@ -44,14 +59,28 @@ export const CourierEarningsScreen: React.FC = () => {
       <AppHeader
         type="home"
         title="الأرباح"
-        hasUnreadNotifications
+        hasUnreadNotifications={hasUnread}
         onNotificationsPress={() => navigation.navigate(ROUTES.S5_NOTIFICATIONS)}
       />
 
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={styles.scrollContent}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={() => load(true)}
+            tintColor={colors.action.primary}
+          />
+        }
       >
+        {loadError ? (
+          <TouchableOpacity activeOpacity={0.8} onPress={() => load(true)}>
+            <MersalText variant="caption" color={colors.status.error} align="center">
+              {loadError} · اضغط لإعادة المحاولة
+            </MersalText>
+          </TouchableOpacity>
+        ) : null}
         <AnimatedEntrance delay={20}>
           <LinearGradient
             colors={colors.gradients.primaryCard}
