@@ -202,6 +202,15 @@ router.get('/me/subscription', requireApprovedCourier, async (req: Authenticated
   }
 });
 
+router.post('/me/subscription/renew', requireApprovedCourier, async (req: AuthenticatedRequest, res, next) => {
+  try {
+    z.object({ plan: z.literal('monthly') }).parse(req.body);
+    throw new HttpError(403, 'تجديد الاشتراك متاح من إدارة مرسال فقط');
+  } catch (err) {
+    next(err);
+  }
+});
+
 // ---- public lookups ----
 
 router.post('/:id/favorite', async (req: AuthenticatedRequest, res, next) => {
