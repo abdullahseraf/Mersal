@@ -30,6 +30,7 @@ export interface AdminCourierDetail extends CourierProfileRecord {
   idFrontUrl?: string;
   idBackUrl?: string;
   vehiclePhotoUrl?: string;
+  hasDocuments?: boolean;
   rejectionReason?: string;
   reviewedAt?: string;
   userPhone?: string;
@@ -61,20 +62,76 @@ export const courierRepository = {
 
   async listAllForAdmin(): Promise<AdminCourierDetail[]> {
     const rows = await prisma.courierProfile.findMany({
-      include: { user: { select: { name: true, phone: true } } },
+      select: {
+        id: true,
+        userId: true,
+        name: true,
+        rating: true,
+        ratingCount: true,
+        completedDeliveries: true,
+        vehicleType: true,
+        vehicleModel: true,
+        plateNumber: true,
+        isOnline: true,
+        coverageRadiusKm: true,
+        latitude: true,
+        longitude: true,
+        locationUpdatedAt: true,
+        registrationStatus: true,
+        nationalId: true,
+        idFrontUrl: false,
+        idBackUrl: false,
+        vehiclePhotoUrl: false,
+        rejectionReason: true,
+        reviewedAt: true,
+        subscriptionPlan: true,
+        subscriptionState: true,
+        subscriptionStartsAt: true,
+        subscriptionExpiresAt: true,
+        user: { select: { name: true, phone: true } },
+      },
       orderBy: { reviewedAt: 'asc' },
     });
+    const docFlags = await prisma.$queryRaw<
+      { id: string; has_docs: boolean }[]
+    >`SELECT id, (id_front_url IS NOT NULL OR id_back_url IS NOT NULL OR vehicle_photo_url IS NOT NULL) AS has_docs FROM courier_profiles`;
+    const flagMap = new Map(docFlags.map((r) => [r.id, r.has_docs]));
+
     return rows.map((c) => ({
-      ...toCourierRecord(c),
+      ...toCourierRecord({
+        ...c,
+        idFrontUrl: null,
+        idBackUrl: null,
+        vehiclePhotoUrl: null,
+      }),
       ...(c.nationalId ? { nationalId: c.nationalId } : {}),
-      ...(c.idFrontUrl ? { idFrontUrl: c.idFrontUrl } : {}),
-      ...(c.idBackUrl ? { idBackUrl: c.idBackUrl } : {}),
-      ...(c.vehiclePhotoUrl ? { vehiclePhotoUrl: c.vehiclePhotoUrl } : {}),
+      hasDocuments: flagMap.get(c.id) ?? false,
       ...(c.rejectionReason ? { rejectionReason: c.rejectionReason } : {}),
       ...(c.reviewedAt ? { reviewedAt: c.reviewedAt.toISOString() } : {}),
       userPhone: c.user.phone,
       userName: c.user.name,
     }));
+  },
+
+  async getDocumentsForAdmin(id: string): Promise<{
+    idFrontUrl?: string;
+    idBackUrl?: string;
+    vehiclePhotoUrl?: string;
+  } | null> {
+    const row = await prisma.courierProfile.findUnique({
+      where: { id },
+      select: {
+        idFrontUrl: true,
+        idBackUrl: true,
+        vehiclePhotoUrl: true,
+      },
+    });
+    if (!row) return null;
+    return {
+      ...(row.idFrontUrl ? { idFrontUrl: row.idFrontUrl } : {}),
+      ...(row.idBackUrl ? { idBackUrl: row.idBackUrl } : {}),
+      ...(row.vehiclePhotoUrl ? { vehiclePhotoUrl: row.vehiclePhotoUrl } : {}),
+    };
   },
 
   async countStats(): Promise<{

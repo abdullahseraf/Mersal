@@ -1,67 +1,158 @@
-import { API_BASE_URL, getAuthToken, ServerOrder } from './api';
+import { API_BASE_URL, getAuthToken, notifyUnauthorized, ServerOrder } from './api';
 
 export interface OrderSseHandlers {
   onOrder: (order: ServerOrder) => void;
   onError?: () => void;
 }
 
+const ROTATE_MS = 10 * 60 * 1000; // Rotate long-lived XHR every 10 min so responseText cannot grow unbounded.
+const BASE_RETRY_MS = 2_000;
+const MAX_RETRY_MS = 30_000;
+
+function openManagedSseStream(
+  path: string,
+  onBlock: (eventName: string, rawJson: string) => void,
+  onError?: () => void
+): () => void {
+  let stopped = false;
+  let retryDelay = BASE_RETRY_MS;
+  let retryTimer: ReturnType<typeof setTimeout> | null = null;
+  let rotateTimer: ReturnType<typeof setTimeout> | null = null;
+  let currentXhr: XMLHttpRequest | null = null;
+
+  const clearTimers = () => {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    if (rotateTimer) {
+      clearTimeout(rotateTimer);
+      rotateTimer = null;
+    }
+  };
+
+  const scheduleReconnect = (delayMs: number) => {
+    if (stopped) return;
+    clearTimers();
+    retryTimer = setTimeout(connect, delayMs);
+  };
+
+  const connect = () => {
+    if (stopped) return;
+    const token = getAuthToken();
+    if (!token) return;
+
+    const xhr = new XMLHttpRequest();
+    currentXhr = xhr;
+    let lastIndex = 0;
+    let buffer = '';
+    let rotated = false;
+
+    xhr.open('GET', `${API_BASE_URL}${path}`, true);
+    xhr.setRequestHeader('Accept', 'text/event-stream');
+    xhr.setRequestHeader('Authorization', `Bearer ${token}`);
+    if (__DEV__) {
+      xhr.setRequestHeader('bypass-tunnel-reminder', 'true');
+    }
+
+    xhr.onprogress = () => {
+      if (stopped || rotated) return;
+      if (xhr.status === 401) {
+        stopped = true;
+        clearTimers();
+        xhr.abort();
+        notifyUnauthorized();
+        return;
+      }
+      if (xhr.status >= 200 && xhr.status < 300) {
+        retryDelay = BASE_RETRY_MS;
+      }
+      const chunk = xhr.responseText.slice(lastIndex);
+      lastIndex = xhr.responseText.length;
+      if (!chunk) return;
+
+      buffer += chunk;
+      const blocks = buffer.split('\n\n');
+      buffer = blocks.pop() ?? '';
+      for (const block of blocks) {
+        const lines = block.split('\n');
+        const eventLine = lines.find((l) => l.startsWith('event:'));
+        const dataLine = lines.find((l) => l.startsWith('data:'));
+        const eventName = eventLine?.slice(6).trim() ?? 'message';
+        const rawJson = dataLine?.slice(5).trim();
+        if (!rawJson) continue;
+        onBlock(eventName, rawJson);
+      }
+    };
+
+    xhr.onload = () => {
+      if (stopped || rotated) return;
+      if (xhr.status === 401) {
+        stopped = true;
+        clearTimers();
+        notifyUnauthorized();
+        return;
+      }
+      if (xhr.status === 402 || xhr.status === 403 || xhr.status === 404) {
+        stopped = true;
+        clearTimers();
+        onError?.();
+        return;
+      }
+      scheduleReconnect(retryDelay);
+      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+    };
+
+    xhr.onerror = () => {
+      if (stopped || rotated) return;
+      onError?.();
+      scheduleReconnect(retryDelay);
+      retryDelay = Math.min(retryDelay * 2, MAX_RETRY_MS);
+    };
+
+    rotateTimer = setTimeout(() => {
+      if (stopped) return;
+      rotated = true;
+      xhr.abort();
+      retryDelay = BASE_RETRY_MS;
+      connect();
+    }, ROTATE_MS);
+
+    xhr.send();
+  };
+
+  connect();
+
+  return () => {
+    stopped = true;
+    clearTimers();
+    currentXhr?.abort();
+    currentXhr = null;
+  };
+}
+
 /**
- * Subscribes to `/api/v1/events/orders/:id` using XMLHttpRequest streaming,
- * which works reliably in React Native / Expo Go without requiring browser EventSource.
+ * Subscribes to `/api/v1/events/orders/:id` using XMLHttpRequest streaming
+ * with frame buffering, auto-reconnect, and periodic rotation to bound memory.
  */
 export function subscribeToOrderEvents(
   orderId: string,
   handlers: OrderSseHandlers
 ): () => void {
-  const token = getAuthToken();
-  if (!token) return () => {};
-
-  const xhr = new XMLHttpRequest();
-  let lastIndex = 0;
-  let closed = false;
-
-  xhr.open('GET', `${API_BASE_URL}/events/orders/${orderId}`, true);
-  xhr.setRequestHeader('Accept', 'text/event-stream');
-  xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-  if (__DEV__) {
-    xhr.setRequestHeader('bypass-tunnel-reminder', 'true');
-  }
-
-  xhr.onprogress = () => {
-    if (closed) return;
-    const chunk = xhr.responseText.slice(lastIndex);
-    lastIndex = xhr.responseText.length;
-    if (!chunk) return;
-
-    const blocks = chunk.split('\n\n');
-    for (const block of blocks) {
-      const dataLine = block
-        .split('\n')
-        .find((line) => line.startsWith('data:'));
-      if (!dataLine) continue;
-      const rawJson = dataLine.slice(5).trim();
-      if (!rawJson) continue;
+  return openManagedSseStream(
+    `/events/orders/${orderId}`,
+    (_eventName, rawJson) => {
       try {
         const parsed = JSON.parse(rawJson) as { order?: ServerOrder };
         if (parsed.order) {
           handlers.onOrder(parsed.order);
         }
       } catch {
-        // Ignore partial or non-JSON SSE frames
+        // Ignore malformed SSE frames
       }
-    }
-  };
-
-  xhr.onerror = () => {
-    if (!closed) handlers.onError?.();
-  };
-
-  xhr.send();
-
-  return () => {
-    closed = true;
-    xhr.abort();
-  };
+    },
+    handlers.onError
+  );
 }
 
 export interface AvailableOrdersSseHandlers {
@@ -77,34 +168,9 @@ export interface AvailableOrdersSseHandlers {
 export function subscribeToAvailableOrders(
   handlers: AvailableOrdersSseHandlers
 ): () => void {
-  const token = getAuthToken();
-  if (!token) return () => {};
-
-  const xhr = new XMLHttpRequest();
-  let lastIndex = 0;
-  let closed = false;
-
-  xhr.open('GET', `${API_BASE_URL}/events/available`, true);
-  xhr.setRequestHeader('Accept', 'text/event-stream');
-  xhr.setRequestHeader('Authorization', `Bearer ${token}`);
-  if (__DEV__) {
-    xhr.setRequestHeader('bypass-tunnel-reminder', 'true');
-  }
-
-  xhr.onprogress = () => {
-    if (closed) return;
-    const chunk = xhr.responseText.slice(lastIndex);
-    lastIndex = xhr.responseText.length;
-    if (!chunk) return;
-
-    const blocks = chunk.split('\n\n');
-    for (const block of blocks) {
-      const lines = block.split('\n');
-      const eventLine = lines.find((l) => l.startsWith('event:'));
-      const dataLine = lines.find((l) => l.startsWith('data:'));
-      const eventName = eventLine?.slice(6).trim() ?? 'message';
-      const rawJson = dataLine?.slice(5).trim();
-      if (!rawJson) continue;
+  return openManagedSseStream(
+    '/events/available',
+    (eventName, rawJson) => {
       try {
         const parsed = JSON.parse(rawJson) as { order?: ServerOrder; error?: string };
         if (eventName === 'subscription:expired') {
@@ -113,19 +179,9 @@ export function subscribeToAvailableOrders(
           handlers.onOrderEvent(eventName, parsed.order);
         }
       } catch {
-        // Ignore partial SSE frames
+        // Ignore malformed SSE frames
       }
-    }
-  };
-
-  xhr.onerror = () => {
-    if (!closed) handlers.onError?.();
-  };
-
-  xhr.send();
-
-  return () => {
-    closed = true;
-    xhr.abort();
-  };
+    },
+    handlers.onError
+  );
 }

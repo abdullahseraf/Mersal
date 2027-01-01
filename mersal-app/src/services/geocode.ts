@@ -1,4 +1,5 @@
 import * as Location from 'expo-location';
+import { API_BASE_URL } from './api';
 
 export interface GeocodeResult {
   latitude: number;
@@ -59,8 +60,26 @@ async function viaDevice(query: string): Promise<GeocodeResult | null> {
  * OpenStreetMap Nominatim first, the device geocoder as a fallback.
  * Nominatim's public server is for light use — switch to a paid geocoder before a large launch.
  */
+async function viaBackend(query: string): Promise<GeocodeResult | null> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(`${API_BASE_URL}/geocode?q=${encodeURIComponent(query)}`, {
+      headers: { Accept: 'application/json' },
+      signal: controller.signal,
+    });
+    if (!res.ok) return null;
+    const data = (await res.json()) as { result?: GeocodeResult | null };
+    return data.result ?? null;
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export async function searchPlace(query: string): Promise<GeocodeResult | null> {
   const q = query.trim();
   if (q.length < 2) return null;
-  return (await viaNominatim(q)) ?? (await viaDevice(q));
+  return (await viaBackend(q)) ?? (await viaNominatim(q)) ?? (await viaDevice(q));
 }

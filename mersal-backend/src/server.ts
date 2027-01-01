@@ -10,12 +10,16 @@ async function main() {
   });
 
   const shutdown = async () => {
+    const forceCloseTimer = setTimeout(() => {
+      server.closeAllConnections?.();
+    }, 10_000);
+    forceCloseTimer.unref();
+
     server.close(async () => {
+      clearTimeout(forceCloseTimer);
       await disconnectDatabase();
       process.exit(0);
     });
-    // Force-close keep-alive / SSE connections so deploys don't hang until SIGKILL.
-    server.closeAllConnections?.();
   };
 
   process.on('SIGINT', shutdown);

@@ -13,16 +13,19 @@
     },
     "ios": {
       "supportsTablet": false,
+      "bundleIdentifier": "sy.mersal.app",
       "infoPlist": {
-        "ExpoLocalization_supportsRTL": true
+        "ExpoLocalization_supportsRTL": true,
+        "NSLocationWhenInUseUsageDescription": "نستخدم موقعك لتحديد نقاط الاستلام والتسليم وإيجاد أقرب مندوب متاح.",
+        "NSPhotoLibraryUsageDescription": "نستخدم مكتبة الصور لرفع الصورة الشخصية ووثائق تسجيل المندوب.",
+        "NSCameraUsageDescription": "نستخدم الكاميرا لتصوير وثائق التسجيل والصورة الشخصية عند الحاجة."
       }
     },
     "android": {
+      "package": "sy.mersal.app",
       "adaptiveIcon": {
         "backgroundColor": "#0B121F",
-        "foregroundImage": "./assets/android-icon-foreground.png",
-        "backgroundImage": "./assets/android-icon-background.png",
-        "monochromeImage": "./assets/android-icon-monochrome.png"
+        "foregroundImage": "./assets/android-icon-foreground.png"
       },
       "predictiveBackGestureEnabled": false
     },

@@ -23,20 +23,30 @@ export class ApiError extends Error {
   }
 }
 
+const REQUEST_TIMEOUT_MS = 15_000;
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getStoredToken();
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
   let res: Response;
   try {
     res = await fetch(`${BASE_URL}${path}`, {
       ...options,
+      signal: controller.signal,
       headers: {
         'Content-Type': 'application/json',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...options.headers,
       },
     });
-  } catch {
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new ApiError(0, 'انتهت مهلة الاتصال بالخادم، حاول مجدداً');
+    }
     throw new ApiError(0, 'تعذّر الاتصال بالخادم، تحقق من الشبكة');
+  } finally {
+    clearTimeout(timer);
   }
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -100,6 +110,7 @@ export interface AdminCourier {
   idFrontUrl?: string;
   idBackUrl?: string;
   vehiclePhotoUrl?: string;
+  hasDocuments?: boolean;
   rejectionReason?: string;
   reviewedAt?: string;
   rating: number;
@@ -171,6 +182,10 @@ export const adminApi = {
       body: JSON.stringify({ courierId }),
     }),
   couriers: () => request<{ couriers: AdminCourier[] }>('/couriers'),
+  courierDocuments: (id: string) =>
+    request<{
+      documents: { idFrontUrl?: string; idBackUrl?: string; vehiclePhotoUrl?: string };
+    }>(`/couriers/${id}/documents`),
   updateCourier: (
     id: string,
     patch: Partial<

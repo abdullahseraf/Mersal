@@ -14,6 +14,7 @@ import supportRoutes from './routes/support';
 import adminRoutes from './routes/admin';
 import eventsRoutes from './routes/events';
 import pricingRoutes from './routes/pricing';
+import geocodeRoutes from './routes/geocode';
 import { errorHandler } from './middleware/error';
 
 export interface AppOptions {
@@ -43,7 +44,14 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/auth/verify-otp', express.json({ limit: '1000kb' }));
   app.use(express.json({ limit: '20kb' }));
   app.use(morgan(env.isProduction ? 'combined' : 'dev'));
-  app.use(limiter(15 * 60 * 1000, 600));
+  const generalLimiter = limiter(15 * 60 * 1000, 600);
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/v1/admin')) {
+      next();
+      return;
+    }
+    generalLimiter(req, res, next);
+  });
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok', service: 'mersal-backend', version: '1.0.0' });
@@ -54,7 +62,9 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/users/me/phone/send-otp', limiter(60 * 60 * 1000, 10));
   app.use('/api/v1/users/me/phone/verify-otp', limiter(15 * 60 * 1000, 30));
   app.use('/api/v1/admin/login', limiter(15 * 60 * 1000, 10));
+  app.use('/api/v1/admin', limiter(15 * 60 * 1000, 1800));
   app.use('/api/v1/support', limiter(60 * 60 * 1000, 20));
+  app.use('/api/v1/geocode', limiter(60 * 1000, 30));
 
   app.use('/api/v1/auth', authRoutes);
   app.use('/api/v1/users', userRoutes);
@@ -66,6 +76,7 @@ export function createApp(options: AppOptions = {}) {
   app.use('/api/v1/admin', adminRoutes);
   app.use('/api/v1/events', eventsRoutes);
   app.use('/api/v1/pricing', pricingRoutes);
+  app.use('/api/v1/geocode', geocodeRoutes);
 
   app.use((_req, res) => {
     res.status(404).json({ error: 'Endpoint not found' });

@@ -10,9 +10,13 @@ export function hashPassword(password: string): string {
 }
 
 export function verifyPassword(password: string, stored: string): boolean {
-  const [scheme, saltB64, hashB64] = stored.split('$');
+  const parts = stored.split('$');
+  if (parts.length !== 3) return false;
+  const [scheme, saltB64, hashB64] = parts;
   if (scheme !== 'scrypt' || !saltB64 || !hashB64) return false;
+  const salt = Buffer.from(saltB64, 'base64');
   const expected = Buffer.from(hashB64, 'base64');
-  const actual = scryptSync(password, Buffer.from(saltB64, 'base64'), expected.length);
+  if (salt.length < 16 || expected.length < 32) return false;
+  const actual = scryptSync(password, salt, expected.length);
   return timingSafeEqual(actual, expected);
 }

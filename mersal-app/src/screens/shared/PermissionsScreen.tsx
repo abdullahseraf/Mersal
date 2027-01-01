@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { View, TouchableOpacity, StyleSheet, Platform } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import * as Location from 'expo-location';
 import * as Notifications from 'expo-notifications';
@@ -21,6 +22,7 @@ export const PermissionsScreen: React.FC<Props> = ({ navigation }) => {
     if (step === 'notifications') {
       setStep('location');
     } else {
+      AsyncStorage.setItem('mersal.onboardingSeen', '1').catch(() => {});
       navigation.replace(ROUTES.S2_PHONE_LOGIN);
     }
   };

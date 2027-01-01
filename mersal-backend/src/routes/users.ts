@@ -68,33 +68,24 @@ router.post('/me/phone/send-otp', requireAuth, async (req: AuthenticatedRequest,
     }
 
     const now = Date.now();
-    const prev = await otpRepository.findByPhone(phone);
-    let windowStart = now;
-    let sendCount = 0;
-    if (prev) {
-      if (now - prev.lastSentAt < RESEND_COOLDOWN_MS) {
-        throw new HttpError(429, 'انتظر دقيقة قبل طلب رمز جديد');
-      }
-      if (now - prev.windowStart < SEND_WINDOW_MS) {
-        windowStart = prev.windowStart;
-        sendCount = prev.sendCount;
-        if (sendCount >= MAX_SENDS_PER_WINDOW) {
-          throw new HttpError(429, 'تجاوزت الحد المسموح من الرموز، حاول لاحقاً');
-        }
-      }
-    }
-
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-    await sendSms(phone, `رمز تأكيد تغيير رقم الهاتف في مرسال: ${code}`);
-    await otpRepository.upsert({
+    const reservation = await otpRepository.reserveOtp({
       phone,
       codeHash: hashOtp(phone, code).toString('hex'),
-      expiresAt: now + OTP_TTL_MS,
-      attempts: 0,
-      lastSentAt: now,
-      windowStart,
-      sendCount: sendCount + 1,
+      now,
+      ttlMs: OTP_TTL_MS,
+      cooldownMs: RESEND_COOLDOWN_MS,
+      windowMs: SEND_WINDOW_MS,
+      maxSendsPerWindow: MAX_SENDS_PER_WINDOW,
     });
+    if (reservation === 'cooldown') {
+      throw new HttpError(429, 'انتظر دقيقة قبل طلب رمز جديد');
+    }
+    if (reservation === 'rate_limit') {
+      throw new HttpError(429, 'تجاوزت الحد المسموح من الرموز، حاول لاحقاً');
+    }
+
+    await sendSms(phone, `رمز تأكيد تغيير رقم الهاتف في مرسال: ${code}`);
 
     res.json({ sent: true });
   } catch (err) {

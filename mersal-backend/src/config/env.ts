@@ -18,8 +18,14 @@ if (jwtSecret.length < 32 || WEAK_SECRETS.has(jwtSecret)) {
 }
 
 const adminPasswordHash = required('ADMIN_PASSWORD_HASH');
-if (!adminPasswordHash.startsWith('scrypt$')) {
-  throw new Error('ADMIN_PASSWORD_HASH must be generated with `npm run hash-password`.');
+const hashParts = adminPasswordHash.split('$');
+if (
+  hashParts.length !== 3 ||
+  hashParts[0] !== 'scrypt' ||
+  Buffer.from(hashParts[1], 'base64').length < 16 ||
+  Buffer.from(hashParts[2], 'base64').length < 32
+) {
+  throw new Error('ADMIN_PASSWORD_HASH must be a valid scrypt hash generated with `npm run hash-password`.');
 }
 
 export const env = {

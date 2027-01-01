@@ -12,7 +12,6 @@ export { HelpCenterScreen } from './shared/HelpCenterScreen';
 export { SubmitComplaintScreen } from './shared/SubmitComplaintScreen';
 export { LegalScreen } from './shared/LegalScreen';
 export { DeliveryFailedScreen } from './shared/DeliveryFailedScreen';
-export { CommonStateScreen } from './shared/CommonStateScreen';
 export { CustomerHomeScreen } from './customer/CustomerHomeScreen';
 export { CreateOrderRouteScreen } from './customer/CreateOrderRouteScreen';
 export { SelectLocationMapScreen } from './customer/SelectLocationMapScreen';

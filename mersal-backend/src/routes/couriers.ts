@@ -148,23 +148,13 @@ router.patch('/me/location', requireApprovedCourier, async (req: AuthenticatedRe
   }
 });
 
-const docDataUrl = z
-  .string()
-  .trim()
-  .max(400_000)
-  .refine(
-    (v) => v.startsWith('data:image/') || v.startsWith('https://'),
-    'صيغة رابط الوثيقة غير صالحة'
-  )
-  .optional();
-
 router.post('/me/documents', async (req: AuthenticatedRequest, res, next) => {
   try {
     const docs = z
       .object({
-        idFrontUrl: docDataUrl,
-        idBackUrl: docDataUrl,
-        vehiclePhotoUrl: docDataUrl,
+        idFrontUrl: imageDataUrl.optional(),
+        idBackUrl: imageDataUrl.optional(),
+        vehiclePhotoUrl: imageDataUrl.optional(),
       })
       .strict()
       .parse(req.body);

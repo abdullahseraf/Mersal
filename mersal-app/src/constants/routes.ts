@@ -11,7 +11,6 @@ export const ROUTES = {
 
   // S2 · Auth
   S2_PHONE_LOGIN: 'S2_1_PhoneLogin',
-  S2_UNREGISTERED_PHONE: 'S2_1B_UnregisteredPhone',
   S2_OTP: 'S2_2_Otp',
   S2_COMPLETE_PROFILE: 'S2_3_CompleteProfile',
 
@@ -59,9 +58,6 @@ export const ROUTES = {
   // D1 · Courier Registration
   D1_JOIN_COURIER: 'D1_1_JoinCourier',
   D1_PERSONAL_INFO: 'D1_2_PersonalInfo',
-  D1_VEHICLE_DETAILS: 'D1_3_VehicleDetails',
-  D1_UPLOAD_DOCUMENTS: 'D1_4_UploadDocuments',
-  D1_REVIEW_REGISTRATION: 'D1_5_ReviewRegistration',
   D1_UNDER_REVIEW: 'D1_6_UnderReview',
   D1_REJECTED: 'D1_7_Rejected',
 
@@ -71,19 +67,14 @@ export const ROUTES = {
   // D3 · Courier Orders
   D3_HOME: 'D3_1_Home',
   D3_CONFIRM_DELIVERY: 'D3_5_ConfirmDelivery',
-  D3_DELIVERY_COMPLETED: 'D3_6_DeliveryCompleted',
-  D3_CANCEL_ORDER: 'D3_7_CancelOrder',
-  D3_REPORT_ISSUE: 'D3_8_ReportIssue',
   D3_DELIVERY_FAILED: 'D3_9_DeliveryFailed',
 
   // D4 · Courier History & Earnings
   D4_ORDER_HISTORY: 'D4_1_OrderHistory',
   D4_ORDER_DETAILS: 'D4_1B_OrderDetails',
   D4_EARNINGS: 'D4_2_Earnings',
-  D4_RATINGS: 'D4_3_Ratings',
 
   // D5 · Courier Vehicle & Documents
   D5_VEHICLE_INFO: 'D5_1_VehicleInfo',
-  D5_DOCUMENTS: 'D5_2_Documents',
   D5_COVERAGE_AREA: 'D5_3_CoverageArea',
 } as const;

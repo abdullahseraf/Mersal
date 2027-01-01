@@ -34,7 +34,7 @@ services:
       - key: SMS_PROVIDER
         value: console
       - key: ALLOW_CONSOLE_SMS
-        value: "true"
+        value: "false"
 
   - type: web
     name: mersal-admin

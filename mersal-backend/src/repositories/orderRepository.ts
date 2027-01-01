@@ -103,7 +103,7 @@ export const orderRepository = {
     return rows.map(toOrderRecord);
   },
 
-  async listAllForAdmin() {
+  async listAllForAdmin(opts?: { limit?: number; offset?: number }) {
     const rows = await prisma.order.findMany({
       include: {
         customer: { select: { name: true, phone: true } },
@@ -117,6 +117,8 @@ export const orderRepository = {
         },
       },
       orderBy: { createdAt: 'desc' },
+      ...(opts?.limit !== undefined ? { take: opts.limit } : {}),
+      ...(opts?.offset !== undefined ? { skip: opts.offset } : {}),
     });
     return rows.map((o) => ({
       ...toOrderRecord(o),
@@ -492,19 +494,18 @@ export const orderRepository = {
       }
 
       if (order.courierId) {
-        const assignedCourier = await tx.courierProfile.findUnique({
-          where: { id: order.courierId },
+        const agg = await tx.order.aggregate({
+          where: { courierId: order.courierId, rating: { not: null } },
+          _avg: { rating: true },
+          _count: { rating: true },
         });
-        if (assignedCourier) {
-          const nextCount = assignedCourier.ratingCount + 1;
-          const nextRating = Number(
-            ((Number(assignedCourier.rating) * assignedCourier.ratingCount + rating) / nextCount).toFixed(2)
-          );
-          await tx.courierProfile.update({
-            where: { id: assignedCourier.id },
-            data: { rating: nextRating, ratingCount: nextCount },
-          });
-        }
+        await tx.courierProfile.update({
+          where: { id: order.courierId },
+          data: {
+            rating: Number((agg._avg.rating ?? 5).toFixed(2)),
+            ratingCount: agg._count.rating,
+          },
+        });
       }
 
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
@@ -530,9 +531,12 @@ export const orderRepository = {
         throw new HttpError(404, 'الطلب غير موجود');
       }
 
+      const roleLabel = isCustomer ? 'عميل' : 'مندوب';
+      const entry = `[${roleLabel}] ${details ? `${issueType}: ${details}` : issueType}`;
+      const nextReport = order.issueReport ? `${order.issueReport}\n---\n${entry}` : entry;
       const updated = await tx.order.update({
         where: { id: orderId },
-        data: { issueReport: details ? `${issueType}: ${details}` : issueType },
+        data: { issueReport: nextReport },
       });
       return { order: toOrderRecord(updated), isCustomer };
     });
@@ -556,6 +560,29 @@ export const orderRepository = {
         where: { id: orderId },
         data: { status },
       });
+      if (status === 'cancelled' || status === 'failed') {
+        const title = status === 'cancelled' ? 'تم إلغاء الطلب من الإدارة' : 'تم تسجيل تعذّر التسليم';
+        const body =
+          status === 'cancelled'
+            ? 'قامت إدارة مرسال بإلغاء الطلب. لمزيد من التفاصيل تواصل مع الدعم.'
+            : 'قامت إدارة مرسال بتحديث حالة الطلب إلى تعذّر التسليم.';
+        if (updated.customerId) {
+          await tx.notification.create({
+            data: { id: newId('notif'), userId: updated.customerId, type: 'order', title, body },
+          });
+        }
+        if (updated.courierId) {
+          const assigned = await tx.courierProfile.findUnique({
+            where: { id: updated.courierId },
+            select: { userId: true },
+          });
+          if (assigned) {
+            await tx.notification.create({
+              data: { id: newId('notif'), userId: assigned.userId, type: 'order', title, body },
+            });
+          }
+        }
+      }
       return toOrderRecord(updated);
     });
     realtimeBus.emitOrder('order:updated', updatedOrder);
@@ -568,6 +595,12 @@ export const orderRepository = {
       if (!courier || courier.registrationStatus !== 'approved') {
         throw new HttpError(400, 'المندوب غير معتمد أو غير موجود');
       }
+      if (
+        courier.subscriptionState === 'expired' ||
+        courier.subscriptionExpiresAt.getTime() <= Date.now()
+      ) {
+        throw new HttpError(409, 'اشتراك المندوب الشهري منتهٍ، جدّده أولاً قبل التعيين');
+      }
 
       const claimed = await tx.order.updateMany({
         where: { id: orderId, status: 'searching', courierId: null },
@@ -578,6 +611,15 @@ export const orderRepository = {
       }
 
       const fresh = await tx.order.findUniqueOrThrow({ where: { id: orderId } });
+      await tx.notification.create({
+        data: {
+          id: newId('notif'),
+          userId: courier.userId,
+          type: 'order',
+          title: 'تم تعيين طلب جديد لك',
+          body: `عيّنتك إدارة مرسال لتوصيل طلب من ${fresh.pickupAddress} إلى ${fresh.dropoffAddress}.`,
+        },
+      });
       if (fresh.customerId) {
         await tx.notification.create({
           data: {

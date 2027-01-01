@@ -1,5 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { Animated, ImageBackground, StyleSheet, TouchableOpacity, View } from 'react-native';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { LinearGradient } from 'expo-linear-gradient';
 import { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -33,7 +34,13 @@ export const SplashScreen: React.FC<Props> = ({ navigation }) => {
         useNativeDriver: true,
       }),
     ]).start(() => {
-      navigation.replace(ROUTES.S1_INTRO);
+      AsyncStorage.getItem('mersal.onboardingSeen')
+        .then((seen) => {
+          navigation.replace(seen === '1' ? ROUTES.S2_PHONE_LOGIN : ROUTES.S1_INTRO);
+        })
+        .catch(() => {
+          navigation.replace(ROUTES.S1_INTRO);
+        });
     });
   };
 

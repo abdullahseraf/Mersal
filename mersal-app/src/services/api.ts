@@ -10,7 +10,11 @@ import { SavedAddress, User } from '../types';
  * must use https (Android blocks cleartext http).
  */
 const DEV_HOST = Platform.OS === 'android' ? '10.0.2.2' : 'localhost';
-const ROOT_URL = (process.env.EXPO_PUBLIC_API_URL ?? `http://${DEV_HOST}:4000`).replace(/\/+$/, '');
+const ENV_API_URL = process.env.EXPO_PUBLIC_API_URL?.trim();
+if (!__DEV__ && !ENV_API_URL) {
+  throw new Error('EXPO_PUBLIC_API_URL must be configured for release builds.');
+}
+const ROOT_URL = (ENV_API_URL ?? `http://${DEV_HOST}:4000`).replace(/\/+$/, '');
 const BASE_URL = `${ROOT_URL}/api/v1`;
 const REQUEST_TIMEOUT_MS = 15000;
 
@@ -30,6 +34,10 @@ export function setAuthToken(token: string | null): void {
 /** Called when the server rejects the stored token (expired / user deleted). */
 export function setUnauthorizedHandler(handler: (() => void) | null): void {
   onUnauthorized = handler;
+}
+
+export function notifyUnauthorized(): void {
+  if (authToken && onUnauthorized) onUnauthorized();
 }
 
 export class ApiError extends Error {

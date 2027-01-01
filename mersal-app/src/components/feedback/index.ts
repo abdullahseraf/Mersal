@@ -1,6 +1,3 @@
-export { BottomSheet } from './BottomSheet';
-export type { BottomSheetProps } from './BottomSheet';
-
 export { MersalDialog } from './MersalDialog';
 export type { MersalDialogProps } from './MersalDialog';
 

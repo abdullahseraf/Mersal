@@ -90,9 +90,11 @@ router.get('/stats', async (_req, res, next) => {
   }
 });
 
-router.get('/orders', async (_req, res, next) => {
+router.get('/orders', async (req, res, next) => {
   try {
-    const orders = await orderRepository.listAllForAdmin();
+    const limit = Math.min(Math.max(Number(req.query.limit ?? 200) || 200, 1), 500);
+    const offset = Math.max(Number(req.query.offset ?? 0) || 0, 0);
+    const orders = await orderRepository.listAllForAdmin({ limit, offset });
     res.json({ orders });
   } catch (err) {
     next(err);
@@ -127,6 +129,16 @@ router.get('/couriers', async (_req, res, next) => {
   try {
     const couriers = await courierRepository.listAllForAdmin();
     res.json({ couriers });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/couriers/:id/documents', async (req, res, next) => {
+  try {
+    const documents = await courierRepository.getDocumentsForAdmin(String(req.params.id));
+    if (!documents) throw new HttpError(404, 'المندوب غير موجود');
+    res.json({ documents });
   } catch (err) {
     next(err);
   }

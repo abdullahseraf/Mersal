@@ -120,6 +120,12 @@ export const App: React.FC = () => {
   const [complaintFilter, setComplaintFilter] = useState<'all' | 'open' | 'resolved'>('all');
 
   const [selectedCourier, setSelectedCourier] = useState<AdminCourier | null>(null);
+  const [courierDocs, setCourierDocs] = useState<{
+    idFrontUrl?: string;
+    idBackUrl?: string;
+    vehiclePhotoUrl?: string;
+  } | null>(null);
+  const [courierDocsLoading, setCourierDocsLoading] = useState(false);
   const [rejectionReason, setRejectionReason] = useState('');
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [assignCourierId, setAssignCourierId] = useState('');
@@ -242,10 +248,33 @@ export const App: React.FC = () => {
   }, [authenticated]);
 
   useEffect(() => {
+    if (!selectedCourier) {
+      setCourierDocs(null);
+      return;
+    }
+    let cancelled = false;
+    setCourierDocsLoading(true);
+    adminApi
+      .courierDocuments(selectedCourier.id)
+      .then((res) => {
+        if (!cancelled) setCourierDocs(res.documents);
+      })
+      .catch(() => {
+        if (!cancelled) setCourierDocs(null);
+      })
+      .finally(() => {
+        if (!cancelled) setCourierDocsLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCourier?.id]);
+
+  useEffect(() => {
     if (!authenticated || !autoRefresh) return;
     const id = setInterval(() => {
       loadAll(true);
-    }, 15000);
+    }, 30000);
     return () => clearInterval(id);
   }, [authenticated, autoRefresh]);
 
@@ -420,7 +449,7 @@ export const App: React.FC = () => {
               className={`filter-chip ${autoRefresh ? 'active' : ''}`}
               onClick={() => setAutoRefresh((v) => !v)}
             >
-              {autoRefresh ? 'تحديث تلقائي: مفعّل (15ث)' : 'تحديث تلقائي: متوقف'}
+              {autoRefresh ? 'تحديث تلقائي: مفعّل (30ث)' : 'تحديث تلقائي: متوقف'}
             </button>
             <button className="btn-outline" onClick={() => loadAll()} disabled={loading}>
               <RefreshCw size={15} />
@@ -757,7 +786,7 @@ export const App: React.FC = () => {
                     };
                     const approved = c.registrationStatus === 'approved';
                     const hasDocs = Boolean(
-                      c.idFrontUrl || c.idBackUrl || c.vehiclePhotoUrl
+                      c.hasDocuments ?? (c.idFrontUrl || c.idBackUrl || c.vehiclePhotoUrl)
                     );
                     return (
                       <tr key={c.id}>
@@ -1384,24 +1413,28 @@ export const App: React.FC = () => {
 
             <div>
               <h4 style={{ marginBottom: 8 }}>الوثائق المرفقة</h4>
-              <div className="doc-grid">
-                {[
-                  { title: 'الهوية (الوجه الأمامي)', url: selectedCourier.idFrontUrl },
-                  { title: 'الهوية (الوجه الخلفي)', url: selectedCourier.idBackUrl },
-                  { title: 'صورة المركبة', url: selectedCourier.vehiclePhotoUrl },
-                ].map((doc) => (
-                  <div className="doc-card" key={doc.title}>
-                    <span className="detail-label">{doc.title}</span>
-                    {doc.url ? (
-                      <a href={doc.url} target="_blank" rel="noreferrer">
-                        <img src={doc.url} alt={doc.title} className="doc-preview" />
-                      </a>
-                    ) : (
-                      <div className="doc-empty">لم تُرفع صورة بعد</div>
-                    )}
-                  </div>
-                ))}
-              </div>
+              {courierDocsLoading ? (
+                <p style={{ fontSize: 13, color: 'var(--text-secondary)' }}>جاري تحميل الوثائق...</p>
+              ) : (
+                <div className="doc-grid">
+                  {[
+                    { title: 'الهوية (الوجه الأمامي)', url: courierDocs?.idFrontUrl },
+                    { title: 'الهوية (الوجه الخلفي)', url: courierDocs?.idBackUrl },
+                    { title: 'صورة المركبة', url: courierDocs?.vehiclePhotoUrl },
+                  ].map((doc) => (
+                    <div className="doc-card" key={doc.title}>
+                      <span className="detail-label">{doc.title}</span>
+                      {doc.url ? (
+                        <a href={doc.url} target="_blank" rel="noreferrer">
+                          <img src={doc.url} alt={doc.title} className="doc-preview" />
+                        </a>
+                      ) : (
+                        <div className="doc-empty">لم تُرفع صورة بعد</div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="field">
