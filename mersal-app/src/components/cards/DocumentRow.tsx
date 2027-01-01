@@ -3,10 +3,17 @@ import { TouchableOpacity, View, StyleSheet } from 'react-native';
 import { colors, radius, spacing } from '../../theme';
 import { MersalIcon, MersalText, StatusBadge, StatusTone } from '../common';
 
-export type DocumentStatus = 'missing' | 'uploaded' | 'expiringSoon' | 'expired' | 'rejected';
+export type DocumentStatus =
+  | 'missing'
+  | 'optional'
+  | 'uploaded'
+  | 'expiringSoon'
+  | 'expired'
+  | 'rejected';
 
 const STATUS_META: Record<DocumentStatus, { label: string; tone: StatusTone }> = {
   missing: { label: 'مطلوب', tone: 'warning' },
+  optional: { label: 'اختياري', tone: 'info' },
   uploaded: { label: 'مرفوع', tone: 'success' },
   expiringSoon: { label: 'قريب الانتهاء', tone: 'warning' },
   expired: { label: 'منتهي', tone: 'error' },

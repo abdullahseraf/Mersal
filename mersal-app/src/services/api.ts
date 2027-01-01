@@ -66,6 +66,7 @@ function serverMessage(payload: unknown, status: number): string {
     return custom?.message ?? 'بعض البيانات غير صالحة، تحقق من الحقول وحاول مجدداً';
   }
   if (body.error && /[\u0600-\u06FF]/.test(body.error)) return body.error;
+  if (status === 413) return 'حجم البيانات أو الصور كبير جداً، يرجى اختيار صور أصغر';
   if (status === 429) return 'محاولات كثيرة، حاول لاحقاً';
   if (status >= 500) return 'حدث خطأ في الخادم، حاول لاحقاً';
   return 'تعذّر تنفيذ الطلب';

@@ -39,6 +39,7 @@ export function createApp(options: AppOptions = {}) {
 
   app.use(helmet());
   app.use(cors({ origin: env.corsOrigins.length > 0 ? env.corsOrigins : false }));
+  app.use('/api/v1/couriers/me/register', express.json({ limit: '1500kb' }));
   app.use('/api/v1/couriers/me/documents', express.json({ limit: '1500kb' }));
   app.use('/api/v1/users/me', express.json({ limit: '1000kb' }));
   app.use('/api/v1/auth/verify-otp', express.json({ limit: '1000kb' }));

@@ -285,7 +285,7 @@ export const CourierRegistrationScreen: React.FC = () => {
               <DocumentRow
                 title="صورة المركبة"
                 subtitle={vehiclePhotoData ? 'تم إرفاق الصورة بنجاح' : 'اختياري — اضغط للاختيار'}
-                status={vehiclePhotoData ? 'uploaded' : 'missing'}
+                status={vehiclePhotoData ? 'uploaded' : 'optional'}
                 onPress={() => pickImage(setVehiclePhotoData)}
               />
             </AnimatedEntrance>
