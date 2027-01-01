@@ -9,7 +9,6 @@ import {
 import { useNavigation } from '@react-navigation/native';
 import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import {
   AnimatedEntrance,
   AppHeader,
@@ -30,6 +29,7 @@ import { CourierStackParamList } from '../../types';
 import { ROUTES } from '../../constants/routes';
 import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
+import { pickImageDataUrl } from '../../utils/imagePicker';
 
 const VEHICLES: { label: string; value: 'motorcycle' | 'car' | 'bicycle' }[] = [
   { label: 'دراجة نارية', value: 'motorcycle' },
@@ -72,33 +72,22 @@ export const CourierRegistrationScreen: React.FC = () => {
 
   const pickImage = async (setter: (uri: string) => void) => {
     setError(undefined);
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        setError('يرجى السماح بالوصول للصور لاختيار الوثيقة');
-        return;
-      }
-      const result = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        quality: 0.35,
-        base64: true,
-      });
-      if (!result.canceled && result.assets[0]) {
-        const asset = result.assets[0];
-        const value = asset.base64
-          ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`
-          : asset.uri;
-        if (value.length > 440_000) {
-          setError('حجم الصورة كبير جداً، يرجى اختيار صورة أصغر أو قصّها.');
-          return;
-        }
-        haptics.selection();
-        setter(value);
-      }
-    } catch {
-      setError('تعذر فتح معرض الصور');
+    const res = await pickImageDataUrl();
+    if (res.status === 'denied') {
+      setError('يرجى السماح بالوصول للصور لاختيار الوثيقة');
+      return;
     }
+    if (res.status === 'error') {
+      setError('تعذر فتح معرض الصور');
+      return;
+    }
+    if (res.status !== 'ok') return;
+    if (res.dataUrl.length > 440_000) {
+      setError('حجم الصورة كبير جداً، يرجى اختيار صورة أصغر أو قصّها.');
+      return;
+    }
+    haptics.selection();
+    setter(res.dataUrl);
   };
 
   const handleNext = async () => {

@@ -10,7 +10,6 @@ import {
 } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import * as ImagePicker from 'expo-image-picker';
 import {
   AnimatedEntrance,
   AppHeader,
@@ -25,6 +24,7 @@ import {
 import { useApp } from '../../hooks';
 import { colors, radius, spacing } from '../../theme';
 import { haptics } from '../../utils/haptics';
+import { pickImageDataUrl } from '../../utils/imagePicker';
 import { errorMessage, mersalApi } from '../../services/api';
 import { isValidLettersOnlyName, stripNonLetters } from '../../utils/validation';
 
@@ -100,30 +100,22 @@ export const EditProfileScreen: React.FC = () => {
   };
 
   const pickAvatar = async () => {
-    try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert('تنبيه', 'يرجى السماح بالوصول إلى الصور لاختيار الصورة الشخصية.');
-        return;
-      }
-      const res = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ['images'],
-        allowsEditing: true,
-        aspect: [1, 1],
-        quality: 0.35,
-        base64: true,
-      });
-      if (!res.canceled && res.assets[0]) {
-        const asset = res.assets[0];
-        const dataUri = asset.base64
-          ? `data:${asset.mimeType ?? 'image/jpeg'};base64,${asset.base64}`
-          : asset.uri;
-        haptics.selection();
-        setAvatarUrl(dataUri);
-      }
-    } catch {
-      Alert.alert('خطأ', 'تعذّر فتح معرض الصور');
+    const res = await pickImageDataUrl({ aspect: [1, 1] });
+    if (res.status === 'denied') {
+      Alert.alert('تنبيه', 'يرجى السماح بالوصول إلى الصور لاختيار الصورة الشخصية.');
+      return;
     }
+    if (res.status === 'error') {
+      Alert.alert('خطأ', 'تعذّر فتح معرض الصور');
+      return;
+    }
+    if (res.status !== 'ok') return;
+    if (res.dataUrl.length > 440_000) {
+      Alert.alert('حجم الصورة كبير', 'يرجى اختيار صورة أصغر أو قصّها.');
+      return;
+    }
+    haptics.selection();
+    setAvatarUrl(res.dataUrl);
   };
 
   const handleSave = async () => {
